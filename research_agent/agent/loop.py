@@ -40,8 +40,10 @@ def execute_agent_plan(
         trace.append(step)
         if on_step is not None:
             on_step(step)
-
+    #追踪3个变量 decision observation history
+    #agent loop
     for step_number in range(1, max(settings.agent_max_steps, 1) + 1):
+        #llm决定
         decision = choose_agent_next_step(request, context, history)
         action_summary = (
             f"thought={decision.thought or '未提供'}; "
@@ -65,6 +67,7 @@ def execute_agent_plan(
                 "arguments": decision.arguments,
             }
         )
+        #最后一步，推出循环
         if decision.action == "final_answer":
             final_text = str(decision.arguments.get("answer") or "")
             append_step(
@@ -78,6 +81,7 @@ def execute_agent_plan(
                 )
             )
             break
+        #执行工具
         try:
             observation = execute_agent_tool(db, request, context, decision)
             evidence_items = svc.append_agent_evidence(evidence_items, observation.evidence_items)
@@ -95,6 +99,7 @@ def execute_agent_plan(
             observation_summary = observation.summary
             observation_status = "failed"
             observation_content = observation.content
+        #保存工具结果
         history.append(
             {
                 "kind": "observation",
@@ -117,6 +122,7 @@ def execute_agent_plan(
                 evidence_labels=[item.label for item in evidence_items],
             )
         )
+    #如果还没有最终答案，则尝试生成
     if not final_text.strip():
         final_text, synthesized = svc.synthesize_agent_answer(
             request,
@@ -188,12 +194,12 @@ def execute_agent_plan(
 
 
 def run_agent_research(db: Session, request: TurnScopedRequest) -> Any:
-    from research_agent.actions.services import run_agent_research as service_run_agent_research
+    from research_agent.actions.research import run_agent_research as research_run_agent_research
 
-    return service_run_agent_research(db, request)
+    return research_run_agent_research(db, request)
 
 
 def stream_agent_events(db: Session, request: TurnScopedRequest) -> Iterator[dict[str, object]]:
-    from research_agent.actions.services import stream_agent_events as service_stream_agent_events
+    from research_agent.actions.research import stream_agent_events as research_stream_agent_events
 
-    yield from service_stream_agent_events(db, request)
+    yield from research_stream_agent_events(db, request)

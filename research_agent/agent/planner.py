@@ -69,6 +69,7 @@ def agent_history_text(history: list[dict[str, object]]) -> str:
     return json.dumps(history[-8:], ensure_ascii=False, default=str)
 
 
+#重点看这个
 def llm_agent_next_step(
     request: TurnScopedRequest,
     context: BuildContextResponse,
@@ -160,7 +161,7 @@ def normalize_agent_action(action: str) -> str:
     }
     return aliases.get(action.strip().lower(), action.strip())
 
-
+#和loop交互的函数
 def choose_agent_next_step(
     request: TurnScopedRequest,
     context: BuildContextResponse,
