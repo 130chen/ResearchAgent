@@ -1,0 +1,18 @@
+{
+  "name": "quantitative_check",
+  "title": "定量校验",
+  "description": "执行简单算术和数值 sanity check，辅助实验结果、指标和比例核算。",
+  "tags": ["calculation", "experiment"],
+  "tools": [
+    {
+      "name": "calculator",
+      "intent": "calculation",
+      "description": "计算简单算术表达式，支持 + - * / // % ** 和括号。",
+      "input_schema": {"expression": "算术表达式，字符串"},
+      "read_only": true,
+      "risk_level": "low",
+      "tags": ["calculation", "experiment"],
+      "handler": "research_agent.skills.quantitative_check.handler:calculator"
+    }
+  ]
+}

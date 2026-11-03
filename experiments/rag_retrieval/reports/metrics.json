@@ -1,0 +1,1515 @@
+{
+  "data_path": "experiments\\rag_retrieval\\data\\semantic_communication.jsonl",
+  "case_count": 15,
+  "paraphrase_count": 6,
+  "summary": {
+    "baseline": {
+      "hit1": 0.7333333333333333,
+      "hit3": 0.8,
+      "hit5": 0.8,
+      "mrr5": 0.7666666666666667,
+      "coverage5": 0.7333333333333333,
+      "avg_rank": 200.66666666666666,
+      "rank_stdev": 399.166743215024,
+      "drift_rate": 0.06666666666666667
+    },
+    "step_back": {
+      "hit1": 0.6666666666666666,
+      "hit3": 0.8,
+      "hit5": 0.8666666666666667,
+      "mrr5": 0.75,
+      "coverage5": 0.7666666666666667,
+      "avg_rank": 134.4,
+      "rank_stdev": 339.12491307284796,
+      "drift_rate": 0.06666666666666667
+    },
+    "hyde": {
+      "hit1": 0.8,
+      "hit3": 0.8666666666666667,
+      "hit5": 0.9333333333333333,
+      "mrr5": 0.85,
+      "coverage5": 0.8,
+      "avg_rank": 67.8,
+      "rank_stdev": 248.87485476305824,
+      "drift_rate": 0.06666666666666667
+    },
+    "hybrid_3": {
+      "hit1": 0.8,
+      "hit3": 0.8666666666666667,
+      "hit5": 0.9333333333333333,
+      "mrr5": 0.85,
+      "coverage5": 0.8,
+      "avg_rank": 67.8,
+      "rank_stdev": 248.87485476305824,
+      "drift_rate": 0.06666666666666667
+    },
+    "hybrid_full": {
+      "hit1": 0.8,
+      "hit3": 0.8666666666666667,
+      "hit5": 0.9333333333333333,
+      "mrr5": 0.85,
+      "coverage5": 0.8,
+      "avg_rank": 67.8,
+      "rank_stdev": 248.87485476305824,
+      "drift_rate": 0.06666666666666667
+    }
+  },
+  "paraphrase_summary": {
+    "baseline": {
+      "hit1": 0.3333333333333333,
+      "hit3": 0.3333333333333333,
+      "hit5": 0.3333333333333333,
+      "mrr5": 0.3333333333333333,
+      "coverage5": 0.25,
+      "avg_rank": 666.3333333333334,
+      "rank_stdev": 470.4617117494496,
+      "drift_rate": 0.0
+    },
+    "hybrid_full": {
+      "hit1": 1.0,
+      "hit3": 1.0,
+      "hit5": 1.0,
+      "mrr5": 1.0,
+      "coverage5": 0.5833333333333334,
+      "avg_rank": 1,
+      "rank_stdev": 0.0,
+      "drift_rate": 0.0
+    }
+  },
+  "rows_by_strategy": {
+    "baseline": [
+      {
+        "case_id": "Q1",
+        "query": "语义通信和传统 Shannon 通信最大的目标差异是什么？",
+        "queries": [
+          "语义通信和传统 Shannon 通信最大的目标差异是什么？",
+          "语义通信和传统 Shannon 通信最大的目标差异是什么",
+          "语义通信和传统 Shannon 通信最大的目标差异是什么？ 关键概念"
+        ],
+        "hit1": 1.0,
+        "hit3": 1.0,
+        "hit5": 1.0,
+        "mrr5": 1.0,
+        "coverage5": 1.0,
+        "top_gold_rank": 1,
+        "top_title": "语义通信总览 · SC-DEF-01 语义通信目标",
+        "drift": 0.0,
+        "matched_query": "语义通信和传统 Shannon 通信最大的目标差异是什么？"
+      },
+      {
+        "case_id": "Q2",
+        "query": "为什么语义通信不能只用 BER 或 BLER 评价？",
+        "queries": [
+          "为什么语义通信不能只用 BER 或 BLER 评价？",
+          "为什么语义通信不能只用 BER 或 BLER 评价",
+          "为什么语义通信不能只用 BER 或 BLER 评价？ 关键概念"
+        ],
+        "hit1": 1.0,
+        "hit3": 1.0,
+        "hit5": 1.0,
+        "mrr5": 1.0,
+        "coverage5": 1.0,
+        "top_gold_rank": 1,
+        "top_title": "语义通信总览 · SC-METRIC-01 评价指标变化",
+        "drift": 0.0,
+        "matched_query": "为什么语义通信不能只用 BER 或 BLER 评价？"
+      },
+      {
+        "case_id": "Q3",
+        "query": "低信噪比时 DeepSC 为什么还能保住句子意思？",
+        "queries": [
+          "低信噪比时 DeepSC 为什么还能保住句子意思？",
+          "低信噪比时 DeepSC 为什么还能保住句子意思",
+          "低信噪比时 DeepSC 为什么还能保住句子意思？ 关键概念"
+        ],
+        "hit1": 1.0,
+        "hit3": 1.0,
+        "hit5": 1.0,
+        "mrr5": 1.0,
+        "coverage5": 1.0,
+        "top_gold_rank": 1,
+        "top_title": "DeepSC 文本语义通信 · DSC-TEXT-01 Transformer 端到端链路",
+        "drift": 0.0,
+        "matched_query": "低信噪比时 DeepSC 为什么还能保住句子意思？"
+      },
+      {
+        "case_id": "Q4",
+        "query": "DeepSC 论文里 sentence similarity 是为了解决什么评价问题？",
+        "queries": [
+          "DeepSC 论文里 sentence similarity 是为了解决什么评价问题？",
+          "DeepSC 论文里 sentence similarity 是为了解决什么评价问题",
+          "DeepSC 论文里 sentence similarity 是为了解决什么评价问题？ 关键概念"
+        ],
+        "hit1": 1.0,
+        "hit3": 1.0,
+        "hit5": 1.0,
+        "mrr5": 1.0,
+        "coverage5": 1.0,
+        "top_gold_rank": 1,
+        "top_title": "DeepSC 文本语义通信 · DSC-METRIC-01 Sentence similarity",
+        "drift": 0.0,
+        "matched_query": "DeepSC 论文里 sentence similarity 是为了解决什么评价问题？"
+      },
+      {
+        "case_id": "Q5",
+        "query": "R-DeepSC 说的两类 semantic noise 分别是什么？",
+        "queries": [
+          "R-DeepSC 说的两类 semantic noise 分别是什么？",
+          "R-DeepSC 说的两类 semantic noise 分别是什么",
+          "R-DeepSC 说的两类 semantic noise 分别是什么？ 关键概念"
+        ],
+        "hit1": 1.0,
+        "hit3": 1.0,
+        "hit5": 1.0,
+        "mrr5": 1.0,
+        "coverage5": 1.0,
+        "top_gold_rank": 1,
+        "top_title": "R-DeepSC 鲁棒语义通信 · RDSC-NOISE-01 Semantic noise 分类",
+        "drift": 0.0,
+        "matched_query": "R-DeepSC 说的两类 semantic noise 分别是什么？"
+      },
+      {
+        "case_id": "Q6",
+        "query": "R-DeepSC 用什么机制抵抗语义噪声？",
+        "queries": [
+          "R-DeepSC 用什么机制抵抗语义噪声？",
+          "R-DeepSC 用什么机制抵抗语义噪声",
+          "R-DeepSC 用什么机制抵抗语义噪声？ 关键概念"
+        ],
+        "hit1": 0.0,
+        "hit3": 1.0,
+        "hit5": 1.0,
+        "mrr5": 0.5,
+        "coverage5": 1.0,
+        "top_gold_rank": 2,
+        "top_title": "R-DeepSC 鲁棒语义通信 · RDSC-NOISE-01 Semantic noise 分类",
+        "drift": 0.0,
+        "matched_query": "R-DeepSC 用什么机制抵抗语义噪声？"
+      },
+      {
+        "case_id": "Q7",
+        "query": "DeepSC-ST 的发送端和接收端各自承担什么语音任务？",
+        "queries": [
+          "DeepSC-ST 的发送端和接收端各自承担什么语音任务？",
+          "DeepSC-ST 的发送端和接收端各自承担什么语音任务",
+          "DeepSC-ST 的发送端和接收端各自承担什么语音任务？ 关键概念"
+        ],
+        "hit1": 1.0,
+        "hit3": 1.0,
+        "hit5": 1.0,
+        "mrr5": 1.0,
+        "coverage5": 1.0,
+        "top_gold_rank": 1,
+        "top_title": "DeepSC-ST 语音语义通信 · ST-TASK-01 语音任务",
+        "drift": 0.0,
+        "matched_query": "DeepSC-ST 的发送端和接收端各自承担什么语音任务？"
+      },
+      {
+        "case_id": "Q8",
+        "query": "任务导向语义通信为什么适合多设备边缘推理？",
+        "queries": [
+          "任务导向语义通信为什么适合多设备边缘推理？",
+          "任务导向语义通信为什么适合多设备边缘推理",
+          "任务导向语义通信为什么适合多设备边缘推理？ 关键概念"
+        ],
+        "hit1": 0.0,
+        "hit3": 0.0,
+        "hit5": 0.0,
+        "mrr5": 0.0,
+        "coverage5": 0.0,
+        "top_gold_rank": 999,
+        "top_title": "",
+        "drift": 0.0,
+        "matched_query": ""
+      },
+      {
+        "case_id": "Q9",
+        "query": "DIB/DDIB 在任务导向通信里解决什么 tradeoff？",
+        "queries": [
+          "DIB/DDIB 在任务导向通信里解决什么 tradeoff？",
+          "DIB/DDIB 在任务导向通信里解决什么 tradeoff",
+          "DIB/DDIB 在任务导向通信里解决什么 tradeoff？ 关键概念"
+        ],
+        "hit1": 1.0,
+        "hit3": 1.0,
+        "hit5": 1.0,
+        "mrr5": 1.0,
+        "coverage5": 1.0,
+        "top_gold_rank": 1,
+        "top_title": "任务导向语义通信 · TOC-IB-01 DIB DDIB Tradeoff",
+        "drift": 0.0,
+        "matched_query": "DIB/DDIB 在任务导向通信里解决什么 tradeoff？"
+      },
+      {
+        "case_id": "Q10",
+        "query": "selective retransmission 在多设备语义通信中起什么作用？",
+        "queries": [
+          "selective retransmission 在多设备语义通信中起什么作用？",
+          "selective retransmission 在多设备语义通信中起什么作用",
+          "selective retransmission 在多设备语义通信中起什么作用？ 关键概念"
+        ],
+        "hit1": 1.0,
+        "hit3": 1.0,
+        "hit5": 1.0,
+        "mrr5": 1.0,
+        "coverage5": 1.0,
+        "top_gold_rank": 1,
+        "top_title": "任务导向语义通信 · TOC-SR-01 Selective retransmission",
+        "drift": 0.0,
+        "matched_query": "selective retransmission 在多设备语义通信中起什么作用？"
+      },
+      {
+        "case_id": "Q11",
+        "query": "高速语义语音传输为什么要引入 superimposed pilot？",
+        "queries": [
+          "高速语义语音传输为什么要引入 superimposed pilot？",
+          "高速语义语音传输为什么要引入 superimposed pilot",
+          "高速语义语音传输为什么要引入 superimposed pilot？ 关键概念"
+        ],
+        "hit1": 1.0,
+        "hit3": 1.0,
+        "hit5": 1.0,
+        "mrr5": 1.0,
+        "coverage5": 1.0,
+        "top_gold_rank": 1,
+        "top_title": "高速语义语音传输 · HS-SIP-01 Superimposed pilot",
+        "drift": 0.0,
+        "matched_query": "高速语义语音传输为什么要引入 superimposed pilot？"
+      },
+      {
+        "case_id": "Q12",
+        "query": "SwitchAC-SIP 如何根据动态信道调整文本和音频语义？",
+        "queries": [
+          "SwitchAC-SIP 如何根据动态信道调整文本和音频语义？",
+          "SwitchAC-SIP 如何根据动态信道调整文本和音频语义",
+          "SwitchAC-SIP 如何根据动态信道调整文本和音频语义？ 关键概念"
+        ],
+        "hit1": 1.0,
+        "hit3": 1.0,
+        "hit5": 1.0,
+        "mrr5": 1.0,
+        "coverage5": 0.5,
+        "top_gold_rank": 1,
+        "top_title": "高速语义语音传输 · HS-SWITCH-01 SwitchAC-SIP",
+        "drift": 0.0,
+        "matched_query": "SwitchAC-SIP 如何根据动态信道调整文本和音频语义？"
+      },
+      {
+        "case_id": "Q13",
+        "query": "如果用户问少传比特但不影响理解，应该召回哪些语义通信依据？",
+        "queries": [
+          "如果用户问少传比特但不影响理解，应该召回哪些语义通信依据？",
+          "如果用户问少传比特但不影响理解 应该召回哪些语义通信依据",
+          "如果用户问少传比特但不影响理解，应该召回哪些语义通信依据？ 关键概念"
+        ],
+        "hit1": 0.0,
+        "hit3": 0.0,
+        "hit5": 0.0,
+        "mrr5": 0.0,
+        "coverage5": 0.0,
+        "top_gold_rank": 999,
+        "top_title": "",
+        "drift": 0.0,
+        "matched_query": ""
+      },
+      {
+        "case_id": "Q14",
+        "query": "语义通信里的恢复意义与普通 ASR 或语义网有什么区别？",
+        "queries": [
+          "语义通信里的恢复意义与普通 ASR 或语义网有什么区别？",
+          "语义通信里的恢复意义与普通 ASR 或语义网有什么区别",
+          "语义通信里的恢复意义与普通 ASR 或语义网有什么区别？ 关键概念"
+        ],
+        "hit1": 0.0,
+        "hit3": 0.0,
+        "hit5": 0.0,
+        "mrr5": 0.0,
+        "coverage5": 0.0,
+        "top_gold_rank": 999,
+        "top_title": "干扰资料 · DIST-ASR-01 普通 ASR",
+        "drift": 1.0,
+        "matched_query": "语义通信里的恢复意义与普通 ASR 或语义网有什么区别？"
+      },
+      {
+        "case_id": "Q15",
+        "query": "未来语义通信架构会怎么和 6G、边缘智能、知识库结合？",
+        "queries": [
+          "未来语义通信架构会怎么和 6G、边缘智能、知识库结合？",
+          "未来语义通信架构会怎么和 6G 边缘智能 知识库结合",
+          "未来语义通信架构会怎么和 6G、边缘智能、知识库结合？ 关键概念"
+        ],
+        "hit1": 1.0,
+        "hit3": 1.0,
+        "hit5": 1.0,
+        "mrr5": 1.0,
+        "coverage5": 0.5,
+        "top_gold_rank": 1,
+        "top_title": "语义通信未来趋势 · FUTURE-ARCH-01 语义原生网络",
+        "drift": 0.0,
+        "matched_query": "未来语义通信架构会怎么和 6G、边缘智能、知识库结合？"
+      }
+    ],
+    "step_back": [
+      {
+        "case_id": "Q1",
+        "query": "语义通信和传统 Shannon 通信最大的目标差异是什么？",
+        "queries": [
+          "语义通信和传统 Shannon 通信最大的目标差异是什么？",
+          "语义通信和传统 Shannon 通信最大的目标差异是什么？ 与传统比特通信相比 在目标 表征 评价指标和系统优化上有什么差异",
+          "语义通信和传统 通信最大的目标差异是什么 shannon 语义通信 语义编码 语义解码 任务导向 知识库 信道状态 比特传输 香农通信 语义层 任务成功率 端到端优化"
+        ],
+        "hit1": 1.0,
+        "hit3": 1.0,
+        "hit5": 1.0,
+        "mrr5": 1.0,
+        "coverage5": 1.0,
+        "top_gold_rank": 1,
+        "top_title": "语义通信总览 · SC-DEF-01 语义通信目标",
+        "drift": 0.0,
+        "matched_query": "语义通信和传统 Shannon 通信最大的目标差异是什么？"
+      },
+      {
+        "case_id": "Q2",
+        "query": "为什么语义通信不能只用 BER 或 BLER 评价？",
+        "queries": [
+          "为什么语义通信不能只用 BER 或 BLER 评价？",
+          "为什么语义通信不能只用 BER 或 BLER 评价？ 背后的核心概念 原理 适用场景和局限是什么",
+          "为什么语义通信不能只用 或 评价 ber bler 语义通信 语义编码 语义解码 任务导向 知识库 信道状态"
+        ],
+        "hit1": 1.0,
+        "hit3": 1.0,
+        "hit5": 1.0,
+        "mrr5": 1.0,
+        "coverage5": 1.0,
+        "top_gold_rank": 1,
+        "top_title": "语义通信总览 · SC-METRIC-01 评价指标变化",
+        "drift": 0.0,
+        "matched_query": "为什么语义通信不能只用 BER 或 BLER 评价？"
+      },
+      {
+        "case_id": "Q3",
+        "query": "低信噪比时 DeepSC 为什么还能保住句子意思？",
+        "queries": [
+          "低信噪比时 DeepSC 为什么还能保住句子意思？",
+          "低信噪比时 DeepSC 为什么还能保住句子意思？ 如何在低SNR noisy channel 快速变化信道下保持语义相似度和任务鲁棒性",
+          "低信噪比时 为什么还能保住句子意思 deepsc DeepSC sentence similarity Transformer 低SNR 语义相似度 句子语义 语义通信 语义编码 语义解码 任务导向 知识库 信道状态"
+        ],
+        "hit1": 1.0,
+        "hit3": 1.0,
+        "hit5": 1.0,
+        "mrr5": 1.0,
+        "coverage5": 1.0,
+        "top_gold_rank": 1,
+        "top_title": "DeepSC 文本语义通信 · DSC-SNR-01 低信噪比鲁棒性",
+        "drift": 0.0,
+        "matched_query": "低信噪比时 DeepSC 为什么还能保住句子意思？ 如何在低SNR noisy channel"
+      },
+      {
+        "case_id": "Q4",
+        "query": "DeepSC 论文里 sentence similarity 是为了解决什么评价问题？",
+        "queries": [
+          "DeepSC 论文里 sentence similarity 是为了解决什么评价问题？",
+          "DeepSC 论文里 sentence similarity 是为了解决什么评价问题？ 背后的核心概念 原理 适用场景和局限是什么",
+          "论文里 是为了解决什么评价问题 deepsc sentence similarity DeepSC sentence similarity Transformer 低SNR 语义相似度 句子语义 语义通信 语义编码 语义解码 任务导向 知识库 信道状态"
+        ],
+        "hit1": 1.0,
+        "hit3": 1.0,
+        "hit5": 1.0,
+        "mrr5": 1.0,
+        "coverage5": 1.0,
+        "top_gold_rank": 1,
+        "top_title": "DeepSC 文本语义通信 · DSC-METRIC-01 Sentence similarity",
+        "drift": 0.0,
+        "matched_query": "DeepSC 论文里 sentence similarity 是为了解决什么评价问题？"
+      },
+      {
+        "case_id": "Q5",
+        "query": "R-DeepSC 说的两类 semantic noise 分别是什么？",
+        "queries": [
+          "R-DeepSC 说的两类 semantic noise 分别是什么？",
+          "R-DeepSC 说的两类 semantic noise 分别是什么？ 有哪些类型 分类 定义 区别 代表机制",
+          "说的两类 分别是什么 r-deepsc semantic noise R-DeepSC literal semantic noise adversarial semantic noise 语义通信 语义编码 语义解码 任务导向 知识库 信道状态"
+        ],
+        "hit1": 1.0,
+        "hit3": 1.0,
+        "hit5": 1.0,
+        "mrr5": 1.0,
+        "coverage5": 1.0,
+        "top_gold_rank": 1,
+        "top_title": "R-DeepSC 鲁棒语义通信 · RDSC-NOISE-01 Semantic noise 分类",
+        "drift": 0.0,
+        "matched_query": "说的两类 分别是什么 r-deepsc semantic noise R-DeepSC lite"
+      },
+      {
+        "case_id": "Q6",
+        "query": "R-DeepSC 用什么机制抵抗语义噪声？",
+        "queries": [
+          "R-DeepSC 用什么机制抵抗语义噪声？",
+          "R-DeepSC 用什么机制抵抗语义噪声？ 如何在低SNR noisy channel 快速变化信道下保持语义相似度和任务鲁棒性",
+          "用什么机制抵抗语义噪声 r-deepsc R-DeepSC literal semantic noise adversarial semantic noise calibrated self-attention adversarial training 语义通信 语义编码 语义解码 任务导向 知识库 信道状态"
+        ],
+        "hit1": 0.0,
+        "hit3": 1.0,
+        "hit5": 1.0,
+        "mrr5": 0.5,
+        "coverage5": 1.0,
+        "top_gold_rank": 2,
+        "top_title": "R-DeepSC 鲁棒语义通信 · RDSC-NOISE-01 Semantic noise 分类",
+        "drift": 0.0,
+        "matched_query": "用什么机制抵抗语义噪声 r-deepsc R-DeepSC literal semantic n"
+      },
+      {
+        "case_id": "Q7",
+        "query": "DeepSC-ST 的发送端和接收端各自承担什么语音任务？",
+        "queries": [
+          "DeepSC-ST 的发送端和接收端各自承担什么语音任务？",
+          "DeepSC-ST 的发送端和接收端各自承担什么语音任务？ 背后的核心概念 原理 适用场景和局限是什么",
+          "的发送端和接收端各自承担什么语音任务 deepsc-st DeepSC sentence similarity Transformer 低SNR 语义相似度 句子语义 DeepSC-ST 语音识别 语音合成 语义特征 文本恢复 音频恢复 语义通信 语义编码 语义解码 任务导向"
+        ],
+        "hit1": 0.0,
+        "hit3": 0.0,
+        "hit5": 1.0,
+        "mrr5": 0.25,
+        "coverage5": 1.0,
+        "top_gold_rank": 4,
+        "top_title": "DeepSC 文本语义通信 · DSC-METRIC-01 Sentence similarity",
+        "drift": 0.0,
+        "matched_query": "的发送端和接收端各自承担什么语音任务 deepsc-st DeepSC sentence sim"
+      },
+      {
+        "case_id": "Q8",
+        "query": "任务导向语义通信为什么适合多设备边缘推理？",
+        "queries": [
+          "任务导向语义通信为什么适合多设备边缘推理？",
+          "任务导向语义通信为什么适合多设备边缘推理？ 背后的核心概念 原理 适用场景和局限是什么",
+          "任务导向语义通信为什么适合多设备边缘推理 任务导向语义通信 边缘推理 information bottleneck DIB DDIB rate-relevance tradeoff 语义通信 语义编码 语义解码 任务导向 知识库 信道状态"
+        ],
+        "hit1": 1.0,
+        "hit3": 1.0,
+        "hit5": 1.0,
+        "mrr5": 1.0,
+        "coverage5": 0.5,
+        "top_gold_rank": 1,
+        "top_title": "任务导向语义通信 · TOC-IB-01 DIB DDIB Tradeoff",
+        "drift": 0.0,
+        "matched_query": "任务导向语义通信为什么适合多设备边缘推理 任务导向语义通信 边缘推理 information b"
+      },
+      {
+        "case_id": "Q9",
+        "query": "DIB/DDIB 在任务导向通信里解决什么 tradeoff？",
+        "queries": [
+          "DIB/DDIB 在任务导向通信里解决什么 tradeoff？",
+          "DIB/DDIB 在任务导向通信里解决什么 tradeoff？ 背后的核心概念 原理 适用场景和局限是什么",
+          "在任务导向通信里解决什么 dib/ddib tradeoff 任务导向语义通信 边缘推理 information bottleneck DIB DDIB rate-relevance tradeoff 语义通信 语义编码 语义解码 任务导向 知识库 信道状态"
+        ],
+        "hit1": 1.0,
+        "hit3": 1.0,
+        "hit5": 1.0,
+        "mrr5": 1.0,
+        "coverage5": 1.0,
+        "top_gold_rank": 1,
+        "top_title": "任务导向语义通信 · TOC-IB-01 DIB DDIB Tradeoff",
+        "drift": 0.0,
+        "matched_query": "在任务导向通信里解决什么 dib/ddib tradeoff 任务导向语义通信 边缘推理 inf"
+      },
+      {
+        "case_id": "Q10",
+        "query": "selective retransmission 在多设备语义通信中起什么作用？",
+        "queries": [
+          "selective retransmission 在多设备语义通信中起什么作用？",
+          "selective retransmission 在多设备语义通信中起什么作用？ 背后的核心概念 原理 适用场景和局限是什么",
+          "在多设备语义通信中起什么作用 selective retransmission selective retransmission 选择性重传 多设备语义通信 错误语义片段 边缘推理 语义通信 语义编码 语义解码 任务导向 知识库 信道状态"
+        ],
+        "hit1": 1.0,
+        "hit3": 1.0,
+        "hit5": 1.0,
+        "mrr5": 1.0,
+        "coverage5": 1.0,
+        "top_gold_rank": 1,
+        "top_title": "任务导向语义通信 · TOC-SR-01 Selective retransmission",
+        "drift": 0.0,
+        "matched_query": "selective retransmission 在多设备语义通信中起什么作用？"
+      },
+      {
+        "case_id": "Q11",
+        "query": "高速语义语音传输为什么要引入 superimposed pilot？",
+        "queries": [
+          "高速语义语音传输为什么要引入 superimposed pilot？",
+          "高速语义语音传输为什么要引入 superimposed pilot？ 背后的核心概念 原理 适用场景和局限是什么",
+          "高速语义语音传输为什么要引入 superimposed pilot DeepSC-ST 语音识别 语音合成 语义特征 文本恢复 音频恢复 superimposed pilot 叠加导频 高速移动 信道估计 多普勒频移 语义通信 语义编码 语义解码 任务导向"
+        ],
+        "hit1": 1.0,
+        "hit3": 1.0,
+        "hit5": 1.0,
+        "mrr5": 1.0,
+        "coverage5": 1.0,
+        "top_gold_rank": 1,
+        "top_title": "高速语义语音传输 · HS-SIP-01 Superimposed pilot",
+        "drift": 0.0,
+        "matched_query": "高速语义语音传输为什么要引入 superimposed pilot？"
+      },
+      {
+        "case_id": "Q12",
+        "query": "SwitchAC-SIP 如何根据动态信道调整文本和音频语义？",
+        "queries": [
+          "SwitchAC-SIP 如何根据动态信道调整文本和音频语义？",
+          "SwitchAC-SIP 如何根据动态信道调整文本和音频语义？ 背后的核心概念 原理 适用场景和局限是什么",
+          "如何根据动态信道调整文本和音频语义 switchac-sip SwitchAC-SIP 动态信道 文本语义 音频语义 带宽动态分配 语义通信 语义编码 语义解码 任务导向 知识库 信道状态 跨模态对齐 图像语义 语音语义 多模态融合"
+        ],
+        "hit1": 1.0,
+        "hit3": 1.0,
+        "hit5": 1.0,
+        "mrr5": 1.0,
+        "coverage5": 0.5,
+        "top_gold_rank": 1,
+        "top_title": "高速语义语音传输 · HS-SWITCH-01 SwitchAC-SIP",
+        "drift": 0.0,
+        "matched_query": "SwitchAC-SIP 如何根据动态信道调整文本和音频语义？"
+      },
+      {
+        "case_id": "Q13",
+        "query": "如果用户问少传比特但不影响理解，应该召回哪些语义通信依据？",
+        "queries": [
+          "如果用户问少传比特但不影响理解，应该召回哪些语义通信依据？",
+          "如果用户问少传比特但不影响理解，应该召回哪些语义通信依据？ 如何减少冗余比特 传输开销和带宽占用 同时保持恢复意义和任务准确率",
+          "如果用户问少传比特但不影响理解 应该召回哪些语义通信依据 语义压缩 冗余比特 恢复意义 语义相似度 传输开销 频谱效率 语义通信 语义编码 语义解码 任务导向 知识库 信道状态"
+        ],
+        "hit1": 0.0,
+        "hit3": 0.0,
+        "hit5": 0.0,
+        "mrr5": 0.0,
+        "coverage5": 0.0,
+        "top_gold_rank": 999,
+        "top_title": "",
+        "drift": 0.0,
+        "matched_query": ""
+      },
+      {
+        "case_id": "Q14",
+        "query": "语义通信里的恢复意义与普通 ASR 或语义网有什么区别？",
+        "queries": [
+          "语义通信里的恢复意义与普通 ASR 或语义网有什么区别？",
+          "语义通信里的恢复意义与普通 ASR 或语义网有什么区别？ 与传统比特通信相比 在目标 表征 评价指标和系统优化上有什么差异",
+          "语义通信里的恢复意义与普通 或语义网有什么区别 asr 语义通信 语义编码 语义解码 任务导向 知识库 信道状态 比特传输 香农通信 语义层 任务成功率 端到端优化"
+        ],
+        "hit1": 0.0,
+        "hit3": 0.0,
+        "hit5": 0.0,
+        "mrr5": 0.0,
+        "coverage5": 0.0,
+        "top_gold_rank": 999,
+        "top_title": "干扰资料 · DIST-ASR-01 普通 ASR",
+        "drift": 1.0,
+        "matched_query": "语义通信里的恢复意义与普通 ASR 或语义网有什么区别？"
+      },
+      {
+        "case_id": "Q15",
+        "query": "未来语义通信架构会怎么和 6G、边缘智能、知识库结合？",
+        "queries": [
+          "未来语义通信架构会怎么和 6G、边缘智能、知识库结合？",
+          "未来语义通信架构会怎么和 6G、边缘智能、知识库结合？ 面向未来6G和智能网络的发展趋势 挑战 标准化 应用方向",
+          "未来语义通信架构会怎么和 边缘智能 知识库结合 6g 任务导向语义通信 边缘推理 information bottleneck DIB DDIB rate-relevance tradeoff 语义通信 语义编码 语义解码 任务导向 知识库 信道状态 6G 多模态语义通信"
+        ],
+        "hit1": 0.0,
+        "hit3": 1.0,
+        "hit5": 1.0,
+        "mrr5": 0.5,
+        "coverage5": 0.5,
+        "top_gold_rank": 2,
+        "top_title": "任务导向语义通信 · TOC-IB-01 DIB DDIB Tradeoff",
+        "drift": 0.0,
+        "matched_query": "未来语义通信架构会怎么和 边缘智能 知识库结合 6g 任务导向语义通信 边缘推理 informa"
+      }
+    ],
+    "hyde": [
+      {
+        "case_id": "Q1",
+        "query": "语义通信和传统 Shannon 通信最大的目标差异是什么？",
+        "queries": [
+          "语义通信和传统 Shannon 通信最大的目标差异是什么？",
+          "语义通信和传统 通信最大的目标差异是什么 shannon 语义通信 语义编码 语义解码 任务导向 知识库 信道状态 比特传输 香农通信 语义层 任务成功率 端到端优化",
+          "语义通信和传统 Shannon 通信最大的目标差异是什么？ 强调传输含义和任务效果，区别于传统通信只优化比特级可靠性和吞吐量。语义通信 语义编码 语义解码 任务导向 知识库 信道状态 比特传输 香农通信 语义层 任务成功率"
+        ],
+        "hit1": 1.0,
+        "hit3": 1.0,
+        "hit5": 1.0,
+        "mrr5": 1.0,
+        "coverage5": 1.0,
+        "top_gold_rank": 1,
+        "top_title": "语义通信总览 · SC-DEF-01 语义通信目标",
+        "drift": 0.0,
+        "matched_query": "语义通信和传统 Shannon 通信最大的目标差异是什么？"
+      },
+      {
+        "case_id": "Q2",
+        "query": "为什么语义通信不能只用 BER 或 BLER 评价？",
+        "queries": [
+          "为什么语义通信不能只用 BER 或 BLER 评价？",
+          "为什么语义通信不能只用 或 评价 ber bler 语义通信 语义编码 语义解码 任务导向 知识库 信道状态",
+          "为什么语义通信不能只用 BER 或 BLER 评价？ 涉及定义、原理、系统挑战、应用场景、评价指标和未来方向。语义通信 语义编码 语义解码 任务导向 知识库 信道状态"
+        ],
+        "hit1": 1.0,
+        "hit3": 1.0,
+        "hit5": 1.0,
+        "mrr5": 1.0,
+        "coverage5": 1.0,
+        "top_gold_rank": 1,
+        "top_title": "语义通信总览 · SC-METRIC-01 评价指标变化",
+        "drift": 0.0,
+        "matched_query": "为什么语义通信不能只用 BER 或 BLER 评价？"
+      },
+      {
+        "case_id": "Q3",
+        "query": "低信噪比时 DeepSC 为什么还能保住句子意思？",
+        "queries": [
+          "低信噪比时 DeepSC 为什么还能保住句子意思？",
+          "低信噪比时 为什么还能保住句子意思 deepsc DeepSC sentence similarity Transformer 低SNR 语义相似度 句子语义 语义通信 语义编码 语义解码 任务导向 知识库 信道状态",
+          "低信噪比时 DeepSC 为什么还能保住句子意思？ 的关键是利用语义编码、上下文表示、低SNR鲁棒训练和信道感知机制，在 noisy channel 下优先保持句子语义和任务效果。"
+        ],
+        "hit1": 1.0,
+        "hit3": 1.0,
+        "hit5": 1.0,
+        "mrr5": 1.0,
+        "coverage5": 1.0,
+        "top_gold_rank": 1,
+        "top_title": "DeepSC 文本语义通信 · DSC-SNR-01 低信噪比鲁棒性",
+        "drift": 0.0,
+        "matched_query": "低信噪比时 DeepSC 为什么还能保住句子意思？ 的关键是利用语义编码、上下文表示、低SNR鲁"
+      },
+      {
+        "case_id": "Q4",
+        "query": "DeepSC 论文里 sentence similarity 是为了解决什么评价问题？",
+        "queries": [
+          "DeepSC 论文里 sentence similarity 是为了解决什么评价问题？",
+          "论文里 是为了解决什么评价问题 deepsc sentence similarity DeepSC sentence similarity Transformer 低SNR 语义相似度 句子语义 语义通信 语义编码 语义解码 任务导向 知识库 信道状态",
+          "DeepSC 论文里 sentence similarity 是为了解决什么评价问题？ 涉及定义、原理、系统挑战、应用场景、评价指标和未来方向。DeepSC sentence similarity Transformer 低SNR 语义相似度 句子语义 语义通信 语义编码 语义解码 任务导向"
+        ],
+        "hit1": 1.0,
+        "hit3": 1.0,
+        "hit5": 1.0,
+        "mrr5": 1.0,
+        "coverage5": 1.0,
+        "top_gold_rank": 1,
+        "top_title": "DeepSC 文本语义通信 · DSC-METRIC-01 Sentence similarity",
+        "drift": 0.0,
+        "matched_query": "DeepSC 论文里 sentence similarity 是为了解决什么评价问题？"
+      },
+      {
+        "case_id": "Q5",
+        "query": "R-DeepSC 说的两类 semantic noise 分别是什么？",
+        "queries": [
+          "R-DeepSC 说的两类 semantic noise 分别是什么？",
+          "说的两类 分别是什么 r-deepsc semantic noise R-DeepSC literal semantic noise adversarial semantic noise 语义通信 语义编码 语义解码 任务导向 知识库 信道状态",
+          "R-DeepSC 说的两类 semantic noise 分别是什么？ 的回答应定位分类定义、类别差异、代表机制和适用条件，而不是泛化到无关趋势。"
+        ],
+        "hit1": 1.0,
+        "hit3": 1.0,
+        "hit5": 1.0,
+        "mrr5": 1.0,
+        "coverage5": 1.0,
+        "top_gold_rank": 1,
+        "top_title": "R-DeepSC 鲁棒语义通信 · RDSC-NOISE-01 Semantic noise 分类",
+        "drift": 0.0,
+        "matched_query": "说的两类 分别是什么 r-deepsc semantic noise R-DeepSC lite"
+      },
+      {
+        "case_id": "Q6",
+        "query": "R-DeepSC 用什么机制抵抗语义噪声？",
+        "queries": [
+          "R-DeepSC 用什么机制抵抗语义噪声？",
+          "用什么机制抵抗语义噪声 r-deepsc R-DeepSC literal semantic noise adversarial semantic noise calibrated self-attention adversarial training 语义通信 语义编码 语义解码 任务导向 知识库 信道状态",
+          "R-DeepSC 用什么机制抵抗语义噪声？ 通过 calibrated self-attention、语义置信度校准和 adversarial training 抵抗 literal semantic noise 与 adversarial semantic noise，提升鲁棒性。"
+        ],
+        "hit1": 1.0,
+        "hit3": 1.0,
+        "hit5": 1.0,
+        "mrr5": 1.0,
+        "coverage5": 1.0,
+        "top_gold_rank": 1,
+        "top_title": "R-DeepSC 鲁棒语义通信 · RDSC-ROBUST-01 抵抗语义噪声机制",
+        "drift": 0.0,
+        "matched_query": "R-DeepSC 用什么机制抵抗语义噪声？ 通过 calibrated self-attenti"
+      },
+      {
+        "case_id": "Q7",
+        "query": "DeepSC-ST 的发送端和接收端各自承担什么语音任务？",
+        "queries": [
+          "DeepSC-ST 的发送端和接收端各自承担什么语音任务？",
+          "的发送端和接收端各自承担什么语音任务 deepsc-st DeepSC sentence similarity Transformer 低SNR 语义相似度 句子语义 DeepSC-ST 语音识别 语音合成 语义特征 文本恢复 音频恢复 语义通信 语义编码 语义解码 任务导向",
+          "DeepSC-ST 的发送端和接收端各自承担什么语音任务？ 涉及定义、原理、系统挑战、应用场景、评价指标和未来方向。DeepSC sentence similarity Transformer 低SNR 语义相似度 句子语义 DeepSC-ST 语音识别 语音合成 语义特征"
+        ],
+        "hit1": 0.0,
+        "hit3": 0.0,
+        "hit5": 1.0,
+        "mrr5": 0.25,
+        "coverage5": 1.0,
+        "top_gold_rank": 4,
+        "top_title": "DeepSC 文本语义通信 · DSC-METRIC-01 Sentence similarity",
+        "drift": 0.0,
+        "matched_query": "的发送端和接收端各自承担什么语音任务 deepsc-st DeepSC sentence sim"
+      },
+      {
+        "case_id": "Q8",
+        "query": "任务导向语义通信为什么适合多设备边缘推理？",
+        "queries": [
+          "任务导向语义通信为什么适合多设备边缘推理？",
+          "任务导向语义通信为什么适合多设备边缘推理 任务导向语义通信 边缘推理 information bottleneck DIB DDIB rate-relevance tradeoff 语义通信 语义编码 语义解码 任务导向 知识库 信道状态",
+          "任务导向语义通信为什么适合多设备边缘推理？ 涉及定义、原理、系统挑战、应用场景、评价指标和未来方向。任务导向语义通信 边缘推理 information bottleneck DIB DDIB rate-relevance tradeoff 语义通信 语义编码 语义解码 任务导向"
+        ],
+        "hit1": 1.0,
+        "hit3": 1.0,
+        "hit5": 1.0,
+        "mrr5": 1.0,
+        "coverage5": 0.5,
+        "top_gold_rank": 1,
+        "top_title": "任务导向语义通信 · TOC-IB-01 DIB DDIB Tradeoff",
+        "drift": 0.0,
+        "matched_query": "任务导向语义通信为什么适合多设备边缘推理 任务导向语义通信 边缘推理 information b"
+      },
+      {
+        "case_id": "Q9",
+        "query": "DIB/DDIB 在任务导向通信里解决什么 tradeoff？",
+        "queries": [
+          "DIB/DDIB 在任务导向通信里解决什么 tradeoff？",
+          "在任务导向通信里解决什么 dib/ddib tradeoff 任务导向语义通信 边缘推理 information bottleneck DIB DDIB rate-relevance tradeoff 语义通信 语义编码 语义解码 任务导向 知识库 信道状态",
+          "DIB/DDIB 在任务导向通信里解决什么 tradeoff？ 涉及定义、原理、系统挑战、应用场景、评价指标和未来方向。任务导向语义通信 边缘推理 information bottleneck DIB DDIB rate-relevance tradeoff 语义通信 语义编码 语义解码 任务导向"
+        ],
+        "hit1": 1.0,
+        "hit3": 1.0,
+        "hit5": 1.0,
+        "mrr5": 1.0,
+        "coverage5": 1.0,
+        "top_gold_rank": 1,
+        "top_title": "任务导向语义通信 · TOC-IB-01 DIB DDIB Tradeoff",
+        "drift": 0.0,
+        "matched_query": "在任务导向通信里解决什么 dib/ddib tradeoff 任务导向语义通信 边缘推理 inf"
+      },
+      {
+        "case_id": "Q10",
+        "query": "selective retransmission 在多设备语义通信中起什么作用？",
+        "queries": [
+          "selective retransmission 在多设备语义通信中起什么作用？",
+          "在多设备语义通信中起什么作用 selective retransmission selective retransmission 选择性重传 多设备语义通信 错误语义片段 边缘推理 语义通信 语义编码 语义解码 任务导向 知识库 信道状态",
+          "selective retransmission 在多设备语义通信中起什么作用？ 涉及定义、原理、系统挑战、应用场景、评价指标和未来方向。selective retransmission 选择性重传 多设备语义通信 错误语义片段 边缘推理 语义通信 语义编码 语义解码 任务导向 知识库"
+        ],
+        "hit1": 1.0,
+        "hit3": 1.0,
+        "hit5": 1.0,
+        "mrr5": 1.0,
+        "coverage5": 1.0,
+        "top_gold_rank": 1,
+        "top_title": "任务导向语义通信 · TOC-SR-01 Selective retransmission",
+        "drift": 0.0,
+        "matched_query": "selective retransmission 在多设备语义通信中起什么作用？"
+      },
+      {
+        "case_id": "Q11",
+        "query": "高速语义语音传输为什么要引入 superimposed pilot？",
+        "queries": [
+          "高速语义语音传输为什么要引入 superimposed pilot？",
+          "高速语义语音传输为什么要引入 superimposed pilot DeepSC-ST 语音识别 语音合成 语义特征 文本恢复 音频恢复 superimposed pilot 叠加导频 高速移动 信道估计 多普勒频移 语义通信 语义编码 语义解码 任务导向",
+          "高速语义语音传输为什么要引入 superimposed pilot？ 涉及定义、原理、系统挑战、应用场景、评价指标和未来方向。DeepSC-ST 语音识别 语音合成 语义特征 文本恢复 音频恢复 superimposed pilot 叠加导频 高速移动 信道估计"
+        ],
+        "hit1": 1.0,
+        "hit3": 1.0,
+        "hit5": 1.0,
+        "mrr5": 1.0,
+        "coverage5": 1.0,
+        "top_gold_rank": 1,
+        "top_title": "高速语义语音传输 · HS-SIP-01 Superimposed pilot",
+        "drift": 0.0,
+        "matched_query": "高速语义语音传输为什么要引入 superimposed pilot？"
+      },
+      {
+        "case_id": "Q12",
+        "query": "SwitchAC-SIP 如何根据动态信道调整文本和音频语义？",
+        "queries": [
+          "SwitchAC-SIP 如何根据动态信道调整文本和音频语义？",
+          "如何根据动态信道调整文本和音频语义 switchac-sip SwitchAC-SIP 动态信道 文本语义 音频语义 带宽动态分配 语义通信 语义编码 语义解码 任务导向 知识库 信道状态 跨模态对齐 图像语义 语音语义 多模态融合",
+          "SwitchAC-SIP 如何根据动态信道调整文本和音频语义？ 涉及定义、原理、系统挑战、应用场景、评价指标和未来方向。SwitchAC-SIP 动态信道 文本语义 音频语义 带宽动态分配 语义通信 语义编码 语义解码 任务导向 知识库"
+        ],
+        "hit1": 1.0,
+        "hit3": 1.0,
+        "hit5": 1.0,
+        "mrr5": 1.0,
+        "coverage5": 0.5,
+        "top_gold_rank": 1,
+        "top_title": "高速语义语音传输 · HS-SWITCH-01 SwitchAC-SIP",
+        "drift": 0.0,
+        "matched_query": "SwitchAC-SIP 如何根据动态信道调整文本和音频语义？"
+      },
+      {
+        "case_id": "Q13",
+        "query": "如果用户问少传比特但不影响理解，应该召回哪些语义通信依据？",
+        "queries": [
+          "如果用户问少传比特但不影响理解，应该召回哪些语义通信依据？",
+          "如果用户问少传比特但不影响理解 应该召回哪些语义通信依据 语义压缩 冗余比特 恢复意义 语义相似度 传输开销 频谱效率 语义通信 语义编码 语义解码 任务导向 知识库 信道状态",
+          "如果用户问少传比特但不影响理解，应该召回哪些语义通信依据？ 通过语义压缩、冗余比特过滤、information bottleneck 和任务相关特征传输降低开销，同时让接收端恢复意义并保持推理准确率。"
+        ],
+        "hit1": 1.0,
+        "hit3": 1.0,
+        "hit5": 1.0,
+        "mrr5": 1.0,
+        "coverage5": 0.5,
+        "top_gold_rank": 1,
+        "top_title": "任务导向语义通信 · TOC-IB-01 DIB DDIB Tradeoff",
+        "drift": 0.0,
+        "matched_query": "如果用户问少传比特但不影响理解，应该召回哪些语义通信依据？ 通过语义压缩、冗余比特过滤、info"
+      },
+      {
+        "case_id": "Q14",
+        "query": "语义通信里的恢复意义与普通 ASR 或语义网有什么区别？",
+        "queries": [
+          "语义通信里的恢复意义与普通 ASR 或语义网有什么区别？",
+          "语义通信里的恢复意义与普通 或语义网有什么区别 asr 语义通信 语义编码 语义解码 任务导向 知识库 信道状态 比特传输 香农通信 语义层 任务成功率 端到端优化",
+          "语义通信里的恢复意义与普通 ASR 或语义网有什么区别？ 强调传输含义和任务效果，区别于传统通信只优化比特级可靠性和吞吐量。语义通信 语义编码 语义解码 任务导向 知识库 信道状态 比特传输 香农通信 语义层 任务成功率"
+        ],
+        "hit1": 0.0,
+        "hit3": 0.0,
+        "hit5": 0.0,
+        "mrr5": 0.0,
+        "coverage5": 0.0,
+        "top_gold_rank": 999,
+        "top_title": "干扰资料 · DIST-ASR-01 普通 ASR",
+        "drift": 1.0,
+        "matched_query": "语义通信里的恢复意义与普通 ASR 或语义网有什么区别？"
+      },
+      {
+        "case_id": "Q15",
+        "query": "未来语义通信架构会怎么和 6G、边缘智能、知识库结合？",
+        "queries": [
+          "未来语义通信架构会怎么和 6G、边缘智能、知识库结合？",
+          "未来语义通信架构会怎么和 边缘智能 知识库结合 6g 任务导向语义通信 边缘推理 information bottleneck DIB DDIB rate-relevance tradeoff 语义通信 语义编码 语义解码 任务导向 知识库 信道状态 6G 多模态语义通信",
+          "未来语义通信架构会怎么和 6G、边缘智能、知识库结合？ 的未来趋势包括6G语义原生网络、多模态融合、边缘智能、标准化、安全隐私和可解释评估。任务导向语义通信 边缘推理 information bottleneck DIB DDIB rate-relevance tradeoff 语义通信 语义编码 语义解码 任务导向"
+        ],
+        "hit1": 0.0,
+        "hit3": 1.0,
+        "hit5": 1.0,
+        "mrr5": 0.5,
+        "coverage5": 0.5,
+        "top_gold_rank": 2,
+        "top_title": "任务导向语义通信 · TOC-IB-01 DIB DDIB Tradeoff",
+        "drift": 0.0,
+        "matched_query": "未来语义通信架构会怎么和 边缘智能 知识库结合 6g 任务导向语义通信 边缘推理 informa"
+      }
+    ],
+    "hybrid_3": [
+      {
+        "case_id": "Q1",
+        "query": "语义通信和传统 Shannon 通信最大的目标差异是什么？",
+        "queries": [
+          "语义通信和传统 Shannon 通信最大的目标差异是什么？",
+          "语义通信和传统 Shannon 通信最大的目标差异是什么？ 与传统比特通信相比 在目标 表征 评价指标和系统优化上有什么差异",
+          "语义通信和传统 Shannon 通信最大的目标差异是什么？ 强调传输含义和任务效果，区别于传统通信只优化比特级可靠性和吞吐量。语义通信 语义编码 语义解码 任务导向 知识库 信道状态 比特传输 香农通信 语义层 任务成功率"
+        ],
+        "hit1": 1.0,
+        "hit3": 1.0,
+        "hit5": 1.0,
+        "mrr5": 1.0,
+        "coverage5": 1.0,
+        "top_gold_rank": 1,
+        "top_title": "语义通信总览 · SC-DEF-01 语义通信目标",
+        "drift": 0.0,
+        "matched_query": "语义通信和传统 Shannon 通信最大的目标差异是什么？"
+      },
+      {
+        "case_id": "Q2",
+        "query": "为什么语义通信不能只用 BER 或 BLER 评价？",
+        "queries": [
+          "为什么语义通信不能只用 BER 或 BLER 评价？",
+          "为什么语义通信不能只用 BER 或 BLER 评价？ 背后的核心概念 原理 适用场景和局限是什么",
+          "为什么语义通信不能只用 BER 或 BLER 评价？ 涉及定义、原理、系统挑战、应用场景、评价指标和未来方向。语义通信 语义编码 语义解码 任务导向 知识库 信道状态"
+        ],
+        "hit1": 1.0,
+        "hit3": 1.0,
+        "hit5": 1.0,
+        "mrr5": 1.0,
+        "coverage5": 1.0,
+        "top_gold_rank": 1,
+        "top_title": "语义通信总览 · SC-METRIC-01 评价指标变化",
+        "drift": 0.0,
+        "matched_query": "为什么语义通信不能只用 BER 或 BLER 评价？"
+      },
+      {
+        "case_id": "Q3",
+        "query": "低信噪比时 DeepSC 为什么还能保住句子意思？",
+        "queries": [
+          "低信噪比时 DeepSC 为什么还能保住句子意思？",
+          "低信噪比时 DeepSC 为什么还能保住句子意思？ 如何在低SNR noisy channel 快速变化信道下保持语义相似度和任务鲁棒性",
+          "低信噪比时 DeepSC 为什么还能保住句子意思？ 的关键是利用语义编码、上下文表示、低SNR鲁棒训练和信道感知机制，在 noisy channel 下优先保持句子语义和任务效果。"
+        ],
+        "hit1": 1.0,
+        "hit3": 1.0,
+        "hit5": 1.0,
+        "mrr5": 1.0,
+        "coverage5": 1.0,
+        "top_gold_rank": 1,
+        "top_title": "DeepSC 文本语义通信 · DSC-SNR-01 低信噪比鲁棒性",
+        "drift": 0.0,
+        "matched_query": "低信噪比时 DeepSC 为什么还能保住句子意思？ 如何在低SNR noisy channel"
+      },
+      {
+        "case_id": "Q4",
+        "query": "DeepSC 论文里 sentence similarity 是为了解决什么评价问题？",
+        "queries": [
+          "DeepSC 论文里 sentence similarity 是为了解决什么评价问题？",
+          "DeepSC 论文里 sentence similarity 是为了解决什么评价问题？ 背后的核心概念 原理 适用场景和局限是什么",
+          "DeepSC 论文里 sentence similarity 是为了解决什么评价问题？ 涉及定义、原理、系统挑战、应用场景、评价指标和未来方向。DeepSC sentence similarity Transformer 低SNR 语义相似度 句子语义 语义通信 语义编码 语义解码 任务导向"
+        ],
+        "hit1": 1.0,
+        "hit3": 1.0,
+        "hit5": 1.0,
+        "mrr5": 1.0,
+        "coverage5": 1.0,
+        "top_gold_rank": 1,
+        "top_title": "DeepSC 文本语义通信 · DSC-METRIC-01 Sentence similarity",
+        "drift": 0.0,
+        "matched_query": "DeepSC 论文里 sentence similarity 是为了解决什么评价问题？"
+      },
+      {
+        "case_id": "Q5",
+        "query": "R-DeepSC 说的两类 semantic noise 分别是什么？",
+        "queries": [
+          "R-DeepSC 说的两类 semantic noise 分别是什么？",
+          "R-DeepSC 说的两类 semantic noise 分别是什么？ 有哪些类型 分类 定义 区别 代表机制",
+          "R-DeepSC 说的两类 semantic noise 分别是什么？ 的回答应定位分类定义、类别差异、代表机制和适用条件，而不是泛化到无关趋势。"
+        ],
+        "hit1": 1.0,
+        "hit3": 1.0,
+        "hit5": 1.0,
+        "mrr5": 1.0,
+        "coverage5": 1.0,
+        "top_gold_rank": 1,
+        "top_title": "R-DeepSC 鲁棒语义通信 · RDSC-NOISE-01 Semantic noise 分类",
+        "drift": 0.0,
+        "matched_query": "R-DeepSC 说的两类 semantic noise 分别是什么？"
+      },
+      {
+        "case_id": "Q6",
+        "query": "R-DeepSC 用什么机制抵抗语义噪声？",
+        "queries": [
+          "R-DeepSC 用什么机制抵抗语义噪声？",
+          "R-DeepSC 用什么机制抵抗语义噪声？ 如何在低SNR noisy channel 快速变化信道下保持语义相似度和任务鲁棒性",
+          "R-DeepSC 用什么机制抵抗语义噪声？ 通过 calibrated self-attention、语义置信度校准和 adversarial training 抵抗 literal semantic noise 与 adversarial semantic noise，提升鲁棒性。"
+        ],
+        "hit1": 1.0,
+        "hit3": 1.0,
+        "hit5": 1.0,
+        "mrr5": 1.0,
+        "coverage5": 1.0,
+        "top_gold_rank": 1,
+        "top_title": "R-DeepSC 鲁棒语义通信 · RDSC-ROBUST-01 抵抗语义噪声机制",
+        "drift": 0.0,
+        "matched_query": "R-DeepSC 用什么机制抵抗语义噪声？ 通过 calibrated self-attenti"
+      },
+      {
+        "case_id": "Q7",
+        "query": "DeepSC-ST 的发送端和接收端各自承担什么语音任务？",
+        "queries": [
+          "DeepSC-ST 的发送端和接收端各自承担什么语音任务？",
+          "DeepSC-ST 的发送端和接收端各自承担什么语音任务？ 背后的核心概念 原理 适用场景和局限是什么",
+          "DeepSC-ST 的发送端和接收端各自承担什么语音任务？ 涉及定义、原理、系统挑战、应用场景、评价指标和未来方向。DeepSC sentence similarity Transformer 低SNR 语义相似度 句子语义 DeepSC-ST 语音识别 语音合成 语义特征"
+        ],
+        "hit1": 0.0,
+        "hit3": 0.0,
+        "hit5": 1.0,
+        "mrr5": 0.25,
+        "coverage5": 1.0,
+        "top_gold_rank": 4,
+        "top_title": "DeepSC 文本语义通信 · DSC-METRIC-01 Sentence similarity",
+        "drift": 0.0,
+        "matched_query": "DeepSC-ST 的发送端和接收端各自承担什么语音任务？ 涉及定义、原理、系统挑战、应用场景、"
+      },
+      {
+        "case_id": "Q8",
+        "query": "任务导向语义通信为什么适合多设备边缘推理？",
+        "queries": [
+          "任务导向语义通信为什么适合多设备边缘推理？",
+          "任务导向语义通信为什么适合多设备边缘推理？ 背后的核心概念 原理 适用场景和局限是什么",
+          "任务导向语义通信为什么适合多设备边缘推理？ 涉及定义、原理、系统挑战、应用场景、评价指标和未来方向。任务导向语义通信 边缘推理 information bottleneck DIB DDIB rate-relevance tradeoff 语义通信 语义编码 语义解码 任务导向"
+        ],
+        "hit1": 1.0,
+        "hit3": 1.0,
+        "hit5": 1.0,
+        "mrr5": 1.0,
+        "coverage5": 0.5,
+        "top_gold_rank": 1,
+        "top_title": "任务导向语义通信 · TOC-IB-01 DIB DDIB Tradeoff",
+        "drift": 0.0,
+        "matched_query": "任务导向语义通信为什么适合多设备边缘推理？ 涉及定义、原理、系统挑战、应用场景、评价指标和未来方"
+      },
+      {
+        "case_id": "Q9",
+        "query": "DIB/DDIB 在任务导向通信里解决什么 tradeoff？",
+        "queries": [
+          "DIB/DDIB 在任务导向通信里解决什么 tradeoff？",
+          "DIB/DDIB 在任务导向通信里解决什么 tradeoff？ 背后的核心概念 原理 适用场景和局限是什么",
+          "DIB/DDIB 在任务导向通信里解决什么 tradeoff？ 涉及定义、原理、系统挑战、应用场景、评价指标和未来方向。任务导向语义通信 边缘推理 information bottleneck DIB DDIB rate-relevance tradeoff 语义通信 语义编码 语义解码 任务导向"
+        ],
+        "hit1": 1.0,
+        "hit3": 1.0,
+        "hit5": 1.0,
+        "mrr5": 1.0,
+        "coverage5": 1.0,
+        "top_gold_rank": 1,
+        "top_title": "任务导向语义通信 · TOC-IB-01 DIB DDIB Tradeoff",
+        "drift": 0.0,
+        "matched_query": "DIB/DDIB 在任务导向通信里解决什么 tradeoff？ 涉及定义、原理、系统挑战、应用场"
+      },
+      {
+        "case_id": "Q10",
+        "query": "selective retransmission 在多设备语义通信中起什么作用？",
+        "queries": [
+          "selective retransmission 在多设备语义通信中起什么作用？",
+          "selective retransmission 在多设备语义通信中起什么作用？ 背后的核心概念 原理 适用场景和局限是什么",
+          "selective retransmission 在多设备语义通信中起什么作用？ 涉及定义、原理、系统挑战、应用场景、评价指标和未来方向。selective retransmission 选择性重传 多设备语义通信 错误语义片段 边缘推理 语义通信 语义编码 语义解码 任务导向 知识库"
+        ],
+        "hit1": 1.0,
+        "hit3": 1.0,
+        "hit5": 1.0,
+        "mrr5": 1.0,
+        "coverage5": 1.0,
+        "top_gold_rank": 1,
+        "top_title": "任务导向语义通信 · TOC-SR-01 Selective retransmission",
+        "drift": 0.0,
+        "matched_query": "selective retransmission 在多设备语义通信中起什么作用？"
+      },
+      {
+        "case_id": "Q11",
+        "query": "高速语义语音传输为什么要引入 superimposed pilot？",
+        "queries": [
+          "高速语义语音传输为什么要引入 superimposed pilot？",
+          "高速语义语音传输为什么要引入 superimposed pilot？ 背后的核心概念 原理 适用场景和局限是什么",
+          "高速语义语音传输为什么要引入 superimposed pilot？ 涉及定义、原理、系统挑战、应用场景、评价指标和未来方向。DeepSC-ST 语音识别 语音合成 语义特征 文本恢复 音频恢复 superimposed pilot 叠加导频 高速移动 信道估计"
+        ],
+        "hit1": 1.0,
+        "hit3": 1.0,
+        "hit5": 1.0,
+        "mrr5": 1.0,
+        "coverage5": 1.0,
+        "top_gold_rank": 1,
+        "top_title": "高速语义语音传输 · HS-SIP-01 Superimposed pilot",
+        "drift": 0.0,
+        "matched_query": "高速语义语音传输为什么要引入 superimposed pilot？"
+      },
+      {
+        "case_id": "Q12",
+        "query": "SwitchAC-SIP 如何根据动态信道调整文本和音频语义？",
+        "queries": [
+          "SwitchAC-SIP 如何根据动态信道调整文本和音频语义？",
+          "SwitchAC-SIP 如何根据动态信道调整文本和音频语义？ 背后的核心概念 原理 适用场景和局限是什么",
+          "SwitchAC-SIP 如何根据动态信道调整文本和音频语义？ 涉及定义、原理、系统挑战、应用场景、评价指标和未来方向。SwitchAC-SIP 动态信道 文本语义 音频语义 带宽动态分配 语义通信 语义编码 语义解码 任务导向 知识库"
+        ],
+        "hit1": 1.0,
+        "hit3": 1.0,
+        "hit5": 1.0,
+        "mrr5": 1.0,
+        "coverage5": 0.5,
+        "top_gold_rank": 1,
+        "top_title": "高速语义语音传输 · HS-SWITCH-01 SwitchAC-SIP",
+        "drift": 0.0,
+        "matched_query": "SwitchAC-SIP 如何根据动态信道调整文本和音频语义？"
+      },
+      {
+        "case_id": "Q13",
+        "query": "如果用户问少传比特但不影响理解，应该召回哪些语义通信依据？",
+        "queries": [
+          "如果用户问少传比特但不影响理解，应该召回哪些语义通信依据？",
+          "如果用户问少传比特但不影响理解，应该召回哪些语义通信依据？ 如何减少冗余比特 传输开销和带宽占用 同时保持恢复意义和任务准确率",
+          "如果用户问少传比特但不影响理解，应该召回哪些语义通信依据？ 通过语义压缩、冗余比特过滤、information bottleneck 和任务相关特征传输降低开销，同时让接收端恢复意义并保持推理准确率。"
+        ],
+        "hit1": 1.0,
+        "hit3": 1.0,
+        "hit5": 1.0,
+        "mrr5": 1.0,
+        "coverage5": 0.5,
+        "top_gold_rank": 1,
+        "top_title": "任务导向语义通信 · TOC-IB-01 DIB DDIB Tradeoff",
+        "drift": 0.0,
+        "matched_query": "如果用户问少传比特但不影响理解，应该召回哪些语义通信依据？ 通过语义压缩、冗余比特过滤、info"
+      },
+      {
+        "case_id": "Q14",
+        "query": "语义通信里的恢复意义与普通 ASR 或语义网有什么区别？",
+        "queries": [
+          "语义通信里的恢复意义与普通 ASR 或语义网有什么区别？",
+          "语义通信里的恢复意义与普通 ASR 或语义网有什么区别？ 与传统比特通信相比 在目标 表征 评价指标和系统优化上有什么差异",
+          "语义通信里的恢复意义与普通 ASR 或语义网有什么区别？ 强调传输含义和任务效果，区别于传统通信只优化比特级可靠性和吞吐量。语义通信 语义编码 语义解码 任务导向 知识库 信道状态 比特传输 香农通信 语义层 任务成功率"
+        ],
+        "hit1": 0.0,
+        "hit3": 0.0,
+        "hit5": 0.0,
+        "mrr5": 0.0,
+        "coverage5": 0.0,
+        "top_gold_rank": 999,
+        "top_title": "干扰资料 · DIST-ASR-01 普通 ASR",
+        "drift": 1.0,
+        "matched_query": "语义通信里的恢复意义与普通 ASR 或语义网有什么区别？"
+      },
+      {
+        "case_id": "Q15",
+        "query": "未来语义通信架构会怎么和 6G、边缘智能、知识库结合？",
+        "queries": [
+          "未来语义通信架构会怎么和 6G、边缘智能、知识库结合？",
+          "未来语义通信架构会怎么和 6G、边缘智能、知识库结合？ 面向未来6G和智能网络的发展趋势 挑战 标准化 应用方向",
+          "未来语义通信架构会怎么和 6G、边缘智能、知识库结合？ 的未来趋势包括6G语义原生网络、多模态融合、边缘智能、标准化、安全隐私和可解释评估。任务导向语义通信 边缘推理 information bottleneck DIB DDIB rate-relevance tradeoff 语义通信 语义编码 语义解码 任务导向"
+        ],
+        "hit1": 0.0,
+        "hit3": 1.0,
+        "hit5": 1.0,
+        "mrr5": 0.5,
+        "coverage5": 0.5,
+        "top_gold_rank": 2,
+        "top_title": "任务导向语义通信 · TOC-IB-01 DIB DDIB Tradeoff",
+        "drift": 0.0,
+        "matched_query": "未来语义通信架构会怎么和 6G、边缘智能、知识库结合？ 的未来趋势包括6G语义原生网络、多模态融"
+      }
+    ],
+    "hybrid_full": [
+      {
+        "case_id": "Q1",
+        "query": "语义通信和传统 Shannon 通信最大的目标差异是什么？",
+        "queries": [
+          "语义通信和传统 Shannon 通信最大的目标差异是什么？",
+          "语义通信和传统 Shannon 通信最大的目标差异是什么",
+          "语义通信和传统 Shannon 通信最大的目标差异是什么？ 关键概念",
+          "语义通信和传统 Shannon 通信最大的目标差异是什么？ 结论 依据",
+          "语义通信和传统 Shannon 通信最大的目标差异是什么？ 摘要",
+          "语义通信和传统 通信最大的目标差异是什么 shannon 语义通信 语义编码 语义解码 任务导向 知识库 信道状态 比特传输 香农通信 语义层 任务成功率 端到端优化",
+          "语义通信和传统 Shannon 通信最大的目标差异是什么？ 与传统比特通信相比 在目标 表征 评价指标和系统优化上有什么差异",
+          "语义通信和传统 Shannon 通信最大的目标差异是什么？ 强调传输含义和任务效果，区别于传统通信只优化比特级可靠性和吞吐量。语义通信 语义编码 语义解码 任务导向 知识库 信道状态 比特传输 香农通信 语义层 任务成功率"
+        ],
+        "hit1": 1.0,
+        "hit3": 1.0,
+        "hit5": 1.0,
+        "mrr5": 1.0,
+        "coverage5": 1.0,
+        "top_gold_rank": 1,
+        "top_title": "语义通信总览 · SC-DEF-01 语义通信目标",
+        "drift": 0.0,
+        "matched_query": "语义通信和传统 Shannon 通信最大的目标差异是什么？"
+      },
+      {
+        "case_id": "Q2",
+        "query": "为什么语义通信不能只用 BER 或 BLER 评价？",
+        "queries": [
+          "为什么语义通信不能只用 BER 或 BLER 评价？",
+          "为什么语义通信不能只用 BER 或 BLER 评价",
+          "为什么语义通信不能只用 BER 或 BLER 评价？ 关键概念",
+          "为什么语义通信不能只用 BER 或 BLER 评价？ 结论 依据",
+          "为什么语义通信不能只用 BER 或 BLER 评价？ 摘要",
+          "为什么语义通信不能只用 或 评价 ber bler 语义通信 语义编码 语义解码 任务导向 知识库 信道状态",
+          "为什么语义通信不能只用 BER 或 BLER 评价？ 背后的核心概念 原理 适用场景和局限是什么",
+          "为什么语义通信不能只用 BER 或 BLER 评价？ 涉及定义、原理、系统挑战、应用场景、评价指标和未来方向。语义通信 语义编码 语义解码 任务导向 知识库 信道状态"
+        ],
+        "hit1": 1.0,
+        "hit3": 1.0,
+        "hit5": 1.0,
+        "mrr5": 1.0,
+        "coverage5": 1.0,
+        "top_gold_rank": 1,
+        "top_title": "语义通信总览 · SC-METRIC-01 评价指标变化",
+        "drift": 0.0,
+        "matched_query": "为什么语义通信不能只用 BER 或 BLER 评价？"
+      },
+      {
+        "case_id": "Q3",
+        "query": "低信噪比时 DeepSC 为什么还能保住句子意思？",
+        "queries": [
+          "低信噪比时 DeepSC 为什么还能保住句子意思？",
+          "低信噪比时 DeepSC 为什么还能保住句子意思",
+          "低信噪比时 DeepSC 为什么还能保住句子意思？ 关键概念",
+          "低信噪比时 DeepSC 为什么还能保住句子意思？ 结论 依据",
+          "低信噪比时 DeepSC 为什么还能保住句子意思？ 摘要",
+          "低信噪比时 为什么还能保住句子意思 deepsc DeepSC sentence similarity Transformer 低SNR 语义相似度 句子语义 语义通信 语义编码 语义解码 任务导向 知识库 信道状态",
+          "低信噪比时 DeepSC 为什么还能保住句子意思？ 如何在低SNR noisy channel 快速变化信道下保持语义相似度和任务鲁棒性",
+          "低信噪比时 DeepSC 为什么还能保住句子意思？ 的关键是利用语义编码、上下文表示、低SNR鲁棒训练和信道感知机制，在 noisy channel 下优先保持句子语义和任务效果。"
+        ],
+        "hit1": 1.0,
+        "hit3": 1.0,
+        "hit5": 1.0,
+        "mrr5": 1.0,
+        "coverage5": 1.0,
+        "top_gold_rank": 1,
+        "top_title": "DeepSC 文本语义通信 · DSC-SNR-01 低信噪比鲁棒性",
+        "drift": 0.0,
+        "matched_query": "低信噪比时 DeepSC 为什么还能保住句子意思？ 如何在低SNR noisy channel"
+      },
+      {
+        "case_id": "Q4",
+        "query": "DeepSC 论文里 sentence similarity 是为了解决什么评价问题？",
+        "queries": [
+          "DeepSC 论文里 sentence similarity 是为了解决什么评价问题？",
+          "DeepSC 论文里 sentence similarity 是为了解决什么评价问题",
+          "DeepSC 论文里 sentence similarity 是为了解决什么评价问题？ 关键概念",
+          "DeepSC 论文里 sentence similarity 是为了解决什么评价问题？ 结论 依据",
+          "DeepSC 论文里 sentence similarity 是为了解决什么评价问题？ 摘要",
+          "论文里 是为了解决什么评价问题 deepsc sentence similarity DeepSC sentence similarity Transformer 低SNR 语义相似度 句子语义 语义通信 语义编码 语义解码 任务导向 知识库 信道状态",
+          "DeepSC 论文里 sentence similarity 是为了解决什么评价问题？ 背后的核心概念 原理 适用场景和局限是什么",
+          "DeepSC 论文里 sentence similarity 是为了解决什么评价问题？ 涉及定义、原理、系统挑战、应用场景、评价指标和未来方向。DeepSC sentence similarity Transformer 低SNR 语义相似度 句子语义 语义通信 语义编码 语义解码 任务导向"
+        ],
+        "hit1": 1.0,
+        "hit3": 1.0,
+        "hit5": 1.0,
+        "mrr5": 1.0,
+        "coverage5": 1.0,
+        "top_gold_rank": 1,
+        "top_title": "DeepSC 文本语义通信 · DSC-METRIC-01 Sentence similarity",
+        "drift": 0.0,
+        "matched_query": "DeepSC 论文里 sentence similarity 是为了解决什么评价问题？"
+      },
+      {
+        "case_id": "Q5",
+        "query": "R-DeepSC 说的两类 semantic noise 分别是什么？",
+        "queries": [
+          "R-DeepSC 说的两类 semantic noise 分别是什么？",
+          "R-DeepSC 说的两类 semantic noise 分别是什么",
+          "R-DeepSC 说的两类 semantic noise 分别是什么？ 关键概念",
+          "R-DeepSC 说的两类 semantic noise 分别是什么？ 结论 依据",
+          "R-DeepSC 说的两类 semantic noise 分别是什么？ 摘要",
+          "说的两类 分别是什么 r-deepsc semantic noise R-DeepSC literal semantic noise adversarial semantic noise 语义通信 语义编码 语义解码 任务导向 知识库 信道状态",
+          "R-DeepSC 说的两类 semantic noise 分别是什么？ 有哪些类型 分类 定义 区别 代表机制"
+        ],
+        "hit1": 1.0,
+        "hit3": 1.0,
+        "hit5": 1.0,
+        "mrr5": 1.0,
+        "coverage5": 1.0,
+        "top_gold_rank": 1,
+        "top_title": "R-DeepSC 鲁棒语义通信 · RDSC-NOISE-01 Semantic noise 分类",
+        "drift": 0.0,
+        "matched_query": "说的两类 分别是什么 r-deepsc semantic noise R-DeepSC lite"
+      },
+      {
+        "case_id": "Q6",
+        "query": "R-DeepSC 用什么机制抵抗语义噪声？",
+        "queries": [
+          "R-DeepSC 用什么机制抵抗语义噪声？",
+          "R-DeepSC 用什么机制抵抗语义噪声",
+          "R-DeepSC 用什么机制抵抗语义噪声？ 关键概念",
+          "R-DeepSC 用什么机制抵抗语义噪声？ 结论 依据",
+          "R-DeepSC 用什么机制抵抗语义噪声？ 摘要",
+          "用什么机制抵抗语义噪声 r-deepsc R-DeepSC literal semantic noise adversarial semantic noise calibrated self-attention adversarial training 语义通信 语义编码 语义解码 任务导向 知识库 信道状态",
+          "R-DeepSC 用什么机制抵抗语义噪声？ 如何在低SNR noisy channel 快速变化信道下保持语义相似度和任务鲁棒性",
+          "R-DeepSC 用什么机制抵抗语义噪声？ 通过 calibrated self-attention、语义置信度校准和 adversarial training 抵抗 literal semantic noise 与 adversarial semantic noise，提升鲁棒性。"
+        ],
+        "hit1": 1.0,
+        "hit3": 1.0,
+        "hit5": 1.0,
+        "mrr5": 1.0,
+        "coverage5": 1.0,
+        "top_gold_rank": 1,
+        "top_title": "R-DeepSC 鲁棒语义通信 · RDSC-ROBUST-01 抵抗语义噪声机制",
+        "drift": 0.0,
+        "matched_query": "R-DeepSC 用什么机制抵抗语义噪声？ 通过 calibrated self-attenti"
+      },
+      {
+        "case_id": "Q7",
+        "query": "DeepSC-ST 的发送端和接收端各自承担什么语音任务？",
+        "queries": [
+          "DeepSC-ST 的发送端和接收端各自承担什么语音任务？",
+          "DeepSC-ST 的发送端和接收端各自承担什么语音任务",
+          "DeepSC-ST 的发送端和接收端各自承担什么语音任务？ 关键概念",
+          "DeepSC-ST 的发送端和接收端各自承担什么语音任务？ 结论 依据",
+          "DeepSC-ST 的发送端和接收端各自承担什么语音任务？ 摘要",
+          "的发送端和接收端各自承担什么语音任务 deepsc-st DeepSC sentence similarity Transformer 低SNR 语义相似度 句子语义 DeepSC-ST 语音识别 语音合成 语义特征 文本恢复 音频恢复 语义通信 语义编码 语义解码 任务导向",
+          "DeepSC-ST 的发送端和接收端各自承担什么语音任务？ 背后的核心概念 原理 适用场景和局限是什么",
+          "DeepSC-ST 的发送端和接收端各自承担什么语音任务？ 涉及定义、原理、系统挑战、应用场景、评价指标和未来方向。DeepSC sentence similarity Transformer 低SNR 语义相似度 句子语义 DeepSC-ST 语音识别 语音合成 语义特征"
+        ],
+        "hit1": 0.0,
+        "hit3": 0.0,
+        "hit5": 1.0,
+        "mrr5": 0.25,
+        "coverage5": 1.0,
+        "top_gold_rank": 4,
+        "top_title": "DeepSC 文本语义通信 · DSC-METRIC-01 Sentence similarity",
+        "drift": 0.0,
+        "matched_query": "的发送端和接收端各自承担什么语音任务 deepsc-st DeepSC sentence sim"
+      },
+      {
+        "case_id": "Q8",
+        "query": "任务导向语义通信为什么适合多设备边缘推理？",
+        "queries": [
+          "任务导向语义通信为什么适合多设备边缘推理？",
+          "任务导向语义通信为什么适合多设备边缘推理",
+          "任务导向语义通信为什么适合多设备边缘推理？ 关键概念",
+          "任务导向语义通信为什么适合多设备边缘推理？ 结论 依据",
+          "任务导向语义通信为什么适合多设备边缘推理？ 摘要",
+          "任务导向语义通信为什么适合多设备边缘推理 任务导向语义通信 边缘推理 information bottleneck DIB DDIB rate-relevance tradeoff 语义通信 语义编码 语义解码 任务导向 知识库 信道状态",
+          "任务导向语义通信为什么适合多设备边缘推理？ 背后的核心概念 原理 适用场景和局限是什么",
+          "任务导向语义通信为什么适合多设备边缘推理？ 涉及定义、原理、系统挑战、应用场景、评价指标和未来方向。任务导向语义通信 边缘推理 information bottleneck DIB DDIB rate-relevance tradeoff 语义通信 语义编码 语义解码 任务导向"
+        ],
+        "hit1": 1.0,
+        "hit3": 1.0,
+        "hit5": 1.0,
+        "mrr5": 1.0,
+        "coverage5": 0.5,
+        "top_gold_rank": 1,
+        "top_title": "任务导向语义通信 · TOC-IB-01 DIB DDIB Tradeoff",
+        "drift": 0.0,
+        "matched_query": "任务导向语义通信为什么适合多设备边缘推理 任务导向语义通信 边缘推理 information b"
+      },
+      {
+        "case_id": "Q9",
+        "query": "DIB/DDIB 在任务导向通信里解决什么 tradeoff？",
+        "queries": [
+          "DIB/DDIB 在任务导向通信里解决什么 tradeoff？",
+          "DIB/DDIB 在任务导向通信里解决什么 tradeoff",
+          "DIB/DDIB 在任务导向通信里解决什么 tradeoff？ 关键概念",
+          "DIB/DDIB 在任务导向通信里解决什么 tradeoff？ 结论 依据",
+          "DIB/DDIB 在任务导向通信里解决什么 tradeoff？ 摘要",
+          "在任务导向通信里解决什么 dib/ddib tradeoff 任务导向语义通信 边缘推理 information bottleneck DIB DDIB rate-relevance tradeoff 语义通信 语义编码 语义解码 任务导向 知识库 信道状态",
+          "DIB/DDIB 在任务导向通信里解决什么 tradeoff？ 背后的核心概念 原理 适用场景和局限是什么",
+          "DIB/DDIB 在任务导向通信里解决什么 tradeoff？ 涉及定义、原理、系统挑战、应用场景、评价指标和未来方向。任务导向语义通信 边缘推理 information bottleneck DIB DDIB rate-relevance tradeoff 语义通信 语义编码 语义解码 任务导向"
+        ],
+        "hit1": 1.0,
+        "hit3": 1.0,
+        "hit5": 1.0,
+        "mrr5": 1.0,
+        "coverage5": 1.0,
+        "top_gold_rank": 1,
+        "top_title": "任务导向语义通信 · TOC-IB-01 DIB DDIB Tradeoff",
+        "drift": 0.0,
+        "matched_query": "在任务导向通信里解决什么 dib/ddib tradeoff 任务导向语义通信 边缘推理 inf"
+      },
+      {
+        "case_id": "Q10",
+        "query": "selective retransmission 在多设备语义通信中起什么作用？",
+        "queries": [
+          "selective retransmission 在多设备语义通信中起什么作用？",
+          "selective retransmission 在多设备语义通信中起什么作用",
+          "selective retransmission 在多设备语义通信中起什么作用？ 关键概念",
+          "selective retransmission 在多设备语义通信中起什么作用？ 结论 依据",
+          "selective retransmission 在多设备语义通信中起什么作用？ 摘要",
+          "在多设备语义通信中起什么作用 selective retransmission selective retransmission 选择性重传 多设备语义通信 错误语义片段 边缘推理 语义通信 语义编码 语义解码 任务导向 知识库 信道状态",
+          "selective retransmission 在多设备语义通信中起什么作用？ 背后的核心概念 原理 适用场景和局限是什么",
+          "selective retransmission 在多设备语义通信中起什么作用？ 涉及定义、原理、系统挑战、应用场景、评价指标和未来方向。selective retransmission 选择性重传 多设备语义通信 错误语义片段 边缘推理 语义通信 语义编码 语义解码 任务导向 知识库"
+        ],
+        "hit1": 1.0,
+        "hit3": 1.0,
+        "hit5": 1.0,
+        "mrr5": 1.0,
+        "coverage5": 1.0,
+        "top_gold_rank": 1,
+        "top_title": "任务导向语义通信 · TOC-SR-01 Selective retransmission",
+        "drift": 0.0,
+        "matched_query": "selective retransmission 在多设备语义通信中起什么作用？"
+      },
+      {
+        "case_id": "Q11",
+        "query": "高速语义语音传输为什么要引入 superimposed pilot？",
+        "queries": [
+          "高速语义语音传输为什么要引入 superimposed pilot？",
+          "高速语义语音传输为什么要引入 superimposed pilot",
+          "高速语义语音传输为什么要引入 superimposed pilot？ 关键概念",
+          "高速语义语音传输为什么要引入 superimposed pilot？ 结论 依据",
+          "高速语义语音传输为什么要引入 superimposed pilot？ 摘要",
+          "高速语义语音传输为什么要引入 superimposed pilot DeepSC-ST 语音识别 语音合成 语义特征 文本恢复 音频恢复 superimposed pilot 叠加导频 高速移动 信道估计 多普勒频移 语义通信 语义编码 语义解码 任务导向",
+          "高速语义语音传输为什么要引入 superimposed pilot？ 背后的核心概念 原理 适用场景和局限是什么",
+          "高速语义语音传输为什么要引入 superimposed pilot？ 涉及定义、原理、系统挑战、应用场景、评价指标和未来方向。DeepSC-ST 语音识别 语音合成 语义特征 文本恢复 音频恢复 superimposed pilot 叠加导频 高速移动 信道估计"
+        ],
+        "hit1": 1.0,
+        "hit3": 1.0,
+        "hit5": 1.0,
+        "mrr5": 1.0,
+        "coverage5": 1.0,
+        "top_gold_rank": 1,
+        "top_title": "高速语义语音传输 · HS-SIP-01 Superimposed pilot",
+        "drift": 0.0,
+        "matched_query": "高速语义语音传输为什么要引入 superimposed pilot？"
+      },
+      {
+        "case_id": "Q12",
+        "query": "SwitchAC-SIP 如何根据动态信道调整文本和音频语义？",
+        "queries": [
+          "SwitchAC-SIP 如何根据动态信道调整文本和音频语义？",
+          "SwitchAC-SIP 如何根据动态信道调整文本和音频语义",
+          "SwitchAC-SIP 如何根据动态信道调整文本和音频语义？ 关键概念",
+          "SwitchAC-SIP 如何根据动态信道调整文本和音频语义？ 结论 依据",
+          "SwitchAC-SIP 如何根据动态信道调整文本和音频语义？ 摘要",
+          "如何根据动态信道调整文本和音频语义 switchac-sip SwitchAC-SIP 动态信道 文本语义 音频语义 带宽动态分配 语义通信 语义编码 语义解码 任务导向 知识库 信道状态 跨模态对齐 图像语义 语音语义 多模态融合",
+          "SwitchAC-SIP 如何根据动态信道调整文本和音频语义？ 背后的核心概念 原理 适用场景和局限是什么",
+          "SwitchAC-SIP 如何根据动态信道调整文本和音频语义？ 涉及定义、原理、系统挑战、应用场景、评价指标和未来方向。SwitchAC-SIP 动态信道 文本语义 音频语义 带宽动态分配 语义通信 语义编码 语义解码 任务导向 知识库"
+        ],
+        "hit1": 1.0,
+        "hit3": 1.0,
+        "hit5": 1.0,
+        "mrr5": 1.0,
+        "coverage5": 0.5,
+        "top_gold_rank": 1,
+        "top_title": "高速语义语音传输 · HS-SWITCH-01 SwitchAC-SIP",
+        "drift": 0.0,
+        "matched_query": "SwitchAC-SIP 如何根据动态信道调整文本和音频语义？"
+      },
+      {
+        "case_id": "Q13",
+        "query": "如果用户问少传比特但不影响理解，应该召回哪些语义通信依据？",
+        "queries": [
+          "如果用户问少传比特但不影响理解，应该召回哪些语义通信依据？",
+          "如果用户问少传比特但不影响理解 应该召回哪些语义通信依据",
+          "如果用户问少传比特但不影响理解，应该召回哪些语义通信依据？ 关键概念",
+          "如果用户问少传比特但不影响理解，应该召回哪些语义通信依据？ 结论 依据",
+          "如果用户问少传比特但不影响理解，应该召回哪些语义通信依据？ 摘要",
+          "如果用户问少传比特但不影响理解 应该召回哪些语义通信依据 语义压缩 冗余比特 恢复意义 语义相似度 传输开销 频谱效率 语义通信 语义编码 语义解码 任务导向 知识库 信道状态",
+          "如果用户问少传比特但不影响理解，应该召回哪些语义通信依据？ 如何减少冗余比特 传输开销和带宽占用 同时保持恢复意义和任务准确率",
+          "如果用户问少传比特但不影响理解，应该召回哪些语义通信依据？ 通过语义压缩、冗余比特过滤、information bottleneck 和任务相关特征传输降低开销，同时让接收端恢复意义并保持推理准确率。"
+        ],
+        "hit1": 1.0,
+        "hit3": 1.0,
+        "hit5": 1.0,
+        "mrr5": 1.0,
+        "coverage5": 0.5,
+        "top_gold_rank": 1,
+        "top_title": "任务导向语义通信 · TOC-IB-01 DIB DDIB Tradeoff",
+        "drift": 0.0,
+        "matched_query": "如果用户问少传比特但不影响理解，应该召回哪些语义通信依据？ 通过语义压缩、冗余比特过滤、info"
+      },
+      {
+        "case_id": "Q14",
+        "query": "语义通信里的恢复意义与普通 ASR 或语义网有什么区别？",
+        "queries": [
+          "语义通信里的恢复意义与普通 ASR 或语义网有什么区别？",
+          "语义通信里的恢复意义与普通 ASR 或语义网有什么区别",
+          "语义通信里的恢复意义与普通 ASR 或语义网有什么区别？ 关键概念",
+          "语义通信里的恢复意义与普通 ASR 或语义网有什么区别？ 结论 依据",
+          "语义通信里的恢复意义与普通 ASR 或语义网有什么区别？ 摘要",
+          "语义通信里的恢复意义与普通 或语义网有什么区别 asr 语义通信 语义编码 语义解码 任务导向 知识库 信道状态 比特传输 香农通信 语义层 任务成功率 端到端优化",
+          "语义通信里的恢复意义与普通 ASR 或语义网有什么区别？ 与传统比特通信相比 在目标 表征 评价指标和系统优化上有什么差异",
+          "语义通信里的恢复意义与普通 ASR 或语义网有什么区别？ 强调传输含义和任务效果，区别于传统通信只优化比特级可靠性和吞吐量。语义通信 语义编码 语义解码 任务导向 知识库 信道状态 比特传输 香农通信 语义层 任务成功率"
+        ],
+        "hit1": 0.0,
+        "hit3": 0.0,
+        "hit5": 0.0,
+        "mrr5": 0.0,
+        "coverage5": 0.0,
+        "top_gold_rank": 999,
+        "top_title": "干扰资料 · DIST-ASR-01 普通 ASR",
+        "drift": 1.0,
+        "matched_query": "语义通信里的恢复意义与普通 ASR 或语义网有什么区别？"
+      },
+      {
+        "case_id": "Q15",
+        "query": "未来语义通信架构会怎么和 6G、边缘智能、知识库结合？",
+        "queries": [
+          "未来语义通信架构会怎么和 6G、边缘智能、知识库结合？",
+          "未来语义通信架构会怎么和 6G 边缘智能 知识库结合",
+          "未来语义通信架构会怎么和 6G、边缘智能、知识库结合？ 关键概念",
+          "未来语义通信架构会怎么和 6G、边缘智能、知识库结合？ 结论 依据",
+          "未来语义通信架构会怎么和 6G、边缘智能、知识库结合？ 摘要",
+          "未来语义通信架构会怎么和 边缘智能 知识库结合 6g 任务导向语义通信 边缘推理 information bottleneck DIB DDIB rate-relevance tradeoff 语义通信 语义编码 语义解码 任务导向 知识库 信道状态 6G 多模态语义通信",
+          "未来语义通信架构会怎么和 6G、边缘智能、知识库结合？ 面向未来6G和智能网络的发展趋势 挑战 标准化 应用方向",
+          "未来语义通信架构会怎么和 6G、边缘智能、知识库结合？ 的未来趋势包括6G语义原生网络、多模态融合、边缘智能、标准化、安全隐私和可解释评估。任务导向语义通信 边缘推理 information bottleneck DIB DDIB rate-relevance tradeoff 语义通信 语义编码 语义解码 任务导向"
+        ],
+        "hit1": 0.0,
+        "hit3": 1.0,
+        "hit5": 1.0,
+        "mrr5": 0.5,
+        "coverage5": 0.5,
+        "top_gold_rank": 2,
+        "top_title": "任务导向语义通信 · TOC-IB-01 DIB DDIB Tradeoff",
+        "drift": 0.0,
+        "matched_query": "未来语义通信架构会怎么和 边缘智能 知识库结合 6g 任务导向语义通信 边缘推理 informa"
+      }
+    ]
+  }
+}

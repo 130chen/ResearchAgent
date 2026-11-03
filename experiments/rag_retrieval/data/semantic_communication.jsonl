@@ -1,0 +1,29 @@
+{"type":"asset","asset_id":"asset-sc-overview","title":"语义通信总览","sections":[["SC-DEF-01 语义通信目标","GOLD:SC-DEF-01 语义通信关注传输含义、意图和任务相关信息，而传统 Shannon 通信主要优化符号或比特级正确传输、信道容量和误码率。语义通信允许省略冗余比特，只要接收端能够恢复意义并完成任务。"],["SC-METRIC-01 评价指标变化","GOLD:SC-METRIC-01 语义通信不能只用 BER、BLER 或吞吐量评价，因为比特正确不等于意义正确。评测需要加入语义相似度、任务成功率、BERTScore、BLEU、QoE、压缩率和频谱效率。"]]}
+{"type":"asset","asset_id":"asset-deepsc","title":"DeepSC 文本语义通信","sections":[["DSC-TEXT-01 Transformer 端到端链路","GOLD:DSC-TEXT-01 DeepSC 文本系统使用 Transformer 提取句子语义，把语义编码和信道编码联合优化，通过端到端训练直接面向句子意义恢复，而不是逐比特可靠传输。"],["DSC-METRIC-01 Sentence similarity","GOLD:DSC-METRIC-01 DeepSC 使用 sentence similarity 衡量接收句子和原始句子的语义接近程度，用来解决传统 BLEU 或误码率无法衡量意义保持的问题。"],["DSC-SNR-01 低信噪比鲁棒性","GOLD:DSC-SNR-01 在低 SNR 或 noisy channel 下，DeepSC 通过学习语义冗余和上下文表示，优先保住句子意思，因此比传统分离式信源信道编码更稳。"]]}
+{"type":"asset","asset_id":"asset-rdeepsc","title":"R-DeepSC 鲁棒语义通信","sections":[["RDSC-NOISE-01 Semantic noise 分类","GOLD:RDSC-NOISE-01 R-DeepSC 区分 literal semantic noise 和 adversarial semantic noise：前者来自语义层面的文字或表达扰动，后者来自对抗样本对语义表示的攻击。"],["RDSC-ROBUST-01 抵抗语义噪声机制","GOLD:RDSC-ROBUST-01 R-DeepSC 通过 calibrated self-attention、语义置信度校准和 adversarial training 提升对语义噪声的鲁棒性，减少错误语义传播。"]]}
+{"type":"asset","asset_id":"asset-deepsc-st","title":"DeepSC-ST 语音语义通信","sections":[["ST-TASK-01 语音任务","GOLD:ST-TASK-01 DeepSC-ST 面向语音识别和语音合成双任务，发送端提取与识别相关的语义特征，接收端既可以恢复文本，也可以合成语音。"],["ST-FEATURE-01 语音语义特征","GOLD:ST-FEATURE-01 DeepSC-ST 不必完整传输波形，而是传输任务相关语音语义特征，从而降低带宽占用并保持语音含义。"]]}
+{"type":"asset","asset_id":"asset-task-oriented","title":"任务导向语义通信","sections":[["TOC-EDGE-01 多设备边缘推理","GOLD:TOC-EDGE-01 任务导向语义通信适合多设备边缘推理，因为终端只上传与任务决策相关的语义特征，边缘侧融合多设备语义信息完成分类、检测或控制。"],["TOC-IB-01 DIB DDIB Tradeoff","GOLD:TOC-IB-01 DIB 和 DDIB 用 information bottleneck 思想压缩无关信息，在传输率和任务相关性之间做 rate-relevance tradeoff，减少通信开销但保持推理准确率。"],["TOC-SR-01 Selective retransmission","GOLD:TOC-SR-01 selective retransmission 在多设备语义通信中只重传影响任务判断的错误语义片段，而不是重发所有比特，因此能降低重传开销并提升边缘推理可靠性。"]]}
+{"type":"asset","asset_id":"asset-high-speed","title":"高速语义语音传输","sections":[["HS-SIP-01 Superimposed pilot","GOLD:HS-SIP-01 高速移动场景存在多普勒频移、快速衰落和信道时变，superimposed pilot 通过叠加导频帮助接收端估计动态信道，提升语义语音传输鲁棒性。"],["HS-SWITCH-01 SwitchAC-SIP","GOLD:HS-SWITCH-01 SwitchAC-SIP 根据动态信道状态在文本语义和音频语义之间切换，决定发送更紧凑的文本语义还是保留更多音频细节。"],["HS-BW-01 带宽动态分配","GOLD:HS-BW-01 高速语义语音系统会在文本和音频语义之间做带宽动态分配，信道差时优先保障文本含义，信道好时恢复更多语音自然度。"]]}
+{"type":"asset","asset_id":"asset-future","title":"语义通信未来趋势","sections":[["FUTURE-ARCH-01 语义原生网络","GOLD:FUTURE-ARCH-01 未来语义通信架构会走向语义原生 6G 网络，把知识库、语义编码器、语义解码器、反馈闭环、边缘智能和任务评价整合到网络协议栈中。"],["FUTURE-TREND-01 多模态与标准化","GOLD:FUTURE-TREND-01 语义通信未来趋势包括多模态语义通信、跨模态对齐、边缘智能部署、轻量化模型、标准化接口、可信语义和安全隐私保护。"]]}
+{"type":"asset","asset_id":"asset-distractors","title":"干扰资料","sections":[["DIST-SHANNON-01 传统信道容量","DIST:DIST-SHANNON-01 Shannon 信道容量讨论在给定带宽和噪声下能够可靠传输的最大比特率，重点是符号可靠性而非语义任务效果。"],["DIST-SEMANTIC-WEB-01 语义网","DIST:DIST-SEMANTIC-WEB-01 语义网 Semantic Web 关注 RDF、本体、知识图谱和网页数据互联，不等同于无线网络中的语义通信。"],["DIST-ASR-01 普通 ASR","DIST:DIST-ASR-01 普通 ASR 自动语音识别把语音转成文本，但不一定联合优化无线信道、语义压缩和任务效果。"]]}
+{"type":"case","case_id":"Q1","query":"语义通信和传统 Shannon 通信最大的目标差异是什么？","gold":["SC-DEF-01"]}
+{"type":"case","case_id":"Q2","query":"为什么语义通信不能只用 BER 或 BLER 评价？","gold":["SC-METRIC-01"]}
+{"type":"case","case_id":"Q3","query":"低信噪比时 DeepSC 为什么还能保住句子意思？","gold":["DSC-SNR-01","DSC-TEXT-01"]}
+{"type":"case","case_id":"Q4","query":"DeepSC 论文里 sentence similarity 是为了解决什么评价问题？","gold":["DSC-METRIC-01"]}
+{"type":"case","case_id":"Q5","query":"R-DeepSC 说的两类 semantic noise 分别是什么？","gold":["RDSC-NOISE-01"]}
+{"type":"case","case_id":"Q6","query":"R-DeepSC 用什么机制抵抗语义噪声？","gold":["RDSC-ROBUST-01"]}
+{"type":"case","case_id":"Q7","query":"DeepSC-ST 的发送端和接收端各自承担什么语音任务？","gold":["ST-TASK-01","ST-FEATURE-01"]}
+{"type":"case","case_id":"Q8","query":"任务导向语义通信为什么适合多设备边缘推理？","gold":["TOC-EDGE-01","TOC-IB-01"]}
+{"type":"case","case_id":"Q9","query":"DIB/DDIB 在任务导向通信里解决什么 tradeoff？","gold":["TOC-IB-01"]}
+{"type":"case","case_id":"Q10","query":"selective retransmission 在多设备语义通信中起什么作用？","gold":["TOC-SR-01"]}
+{"type":"case","case_id":"Q11","query":"高速语义语音传输为什么要引入 superimposed pilot？","gold":["HS-SIP-01"]}
+{"type":"case","case_id":"Q12","query":"SwitchAC-SIP 如何根据动态信道调整文本和音频语义？","gold":["HS-SWITCH-01","HS-BW-01"]}
+{"type":"case","case_id":"Q13","query":"如果用户问少传比特但不影响理解，应该召回哪些语义通信依据？","gold":["SC-DEF-01","TOC-IB-01"]}
+{"type":"case","case_id":"Q14","query":"语义通信里的恢复意义与普通 ASR 或语义网有什么区别？","gold":["SC-DEF-01"]}
+{"type":"case","case_id":"Q15","query":"未来语义通信架构会怎么和 6G、边缘智能、知识库结合？","gold":["FUTURE-ARCH-01","FUTURE-TREND-01"]}
+{"type":"paraphrase","case_id":"Q3","query":"DeepSC 相比传统链路在 noisy channel 下的优势是什么？"}
+{"type":"paraphrase","case_id":"Q3","query":"低 SNR 下文本语义通信为什么还能保持语义相似？"}
+{"type":"paraphrase","case_id":"Q8","query":"task-oriented semantic communication 为什么适合边缘侧多设备协同推理？"}
+{"type":"paraphrase","case_id":"Q8","query":"多个终端做边缘推理时为什么只上传任务相关语义就够了？"}
+{"type":"paraphrase","case_id":"Q13","query":"想省带宽但保持意思，语义通信靠什么依据实现？"}
+{"type":"paraphrase","case_id":"Q13","query":"少发冗余比特还能让接收端理解，这对应语义通信的哪些机制？"}

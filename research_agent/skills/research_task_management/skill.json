@@ -1,0 +1,28 @@
+{
+  "name": "research_task_management",
+  "title": "研究任务管理",
+  "description": "查看或创建项目 TODO，用于沉淀阅读、实验和写作任务。",
+  "tags": ["todo", "workflow"],
+  "tools": [
+    {
+      "name": "todo_create",
+      "intent": "todo_create",
+      "description": "为当前项目创建 TODO。",
+      "input_schema": {"title": "TODO 标题", "description": "描述，可选", "priority": "low|medium|high，可选"},
+      "read_only": false,
+      "risk_level": "medium",
+      "tags": ["todo", "side-effect"],
+      "handler": "research_agent.skills.research_task_management.handler:todo_create"
+    },
+    {
+      "name": "todo_list",
+      "intent": "todo_list",
+      "description": "列出当前项目 TODO。",
+      "input_schema": {"status": "可选，按状态过滤"},
+      "read_only": true,
+      "risk_level": "low",
+      "tags": ["todo", "inventory"],
+      "handler": "research_agent.skills.research_task_management.handler:todo_list"
+    }
+  ]
+}

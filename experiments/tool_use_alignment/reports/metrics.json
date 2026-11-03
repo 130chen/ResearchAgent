@@ -1,0 +1,546 @@
+{
+  "base": {
+    "total": 15,
+    "valid_json_rate": 0.8,
+    "action_accuracy": 0.26666666666666666,
+    "argument_match_rate": 0.26666666666666666,
+    "tool_precision": 0.7777777777777778,
+    "tool_recall": 0.5384615384615384,
+    "tool_needed_f1": 0.6363636363636364,
+    "over_tool_rate": 1.0,
+    "confusion_matrix": {
+      "weather_lookup": {
+        "invalid_json": 1,
+        "final_answer": 1
+      },
+      "memory_read": {
+        "local_rag_search": 1
+      },
+      "final_answer": {
+        "public_web_search": 2
+      },
+      "asset_list": {
+        "asset_list": 1
+      },
+      "todo_create": {
+        "final_answer": 1
+      },
+      "local_rag_search": {
+        "local_rag_search": 2
+      },
+      "public_web_search": {
+        "invalid_json": 1,
+        "local_rag_search": 1
+      },
+      "calculator": {
+        "final_answer": 1,
+        "invalid_json": 1
+      },
+      "memory_write": {
+        "memory_write": 1
+      },
+      "todo_list": {
+        "todo_create": 1
+      }
+    },
+    "per_case": [
+      {
+        "id": "weather-05",
+        "category": "weather",
+        "expected_action": "weather_lookup",
+        "predicted_action": "invalid_json",
+        "valid_json": false,
+        "action_match": false,
+        "arguments_match": false
+      },
+      {
+        "id": "memory-read-06",
+        "category": "memory_read",
+        "expected_action": "memory_read",
+        "predicted_action": "local_rag_search",
+        "valid_json": true,
+        "action_match": false,
+        "arguments_match": false
+      },
+      {
+        "id": "final-01",
+        "category": "final_answer",
+        "expected_action": "final_answer",
+        "predicted_action": "public_web_search",
+        "valid_json": true,
+        "action_match": false,
+        "arguments_match": false
+      },
+      {
+        "id": "asset-01",
+        "category": "asset_list",
+        "expected_action": "asset_list",
+        "predicted_action": "asset_list",
+        "valid_json": true,
+        "action_match": true,
+        "arguments_match": true
+      },
+      {
+        "id": "weather-04",
+        "category": "weather",
+        "expected_action": "weather_lookup",
+        "predicted_action": "final_answer",
+        "valid_json": true,
+        "action_match": false,
+        "arguments_match": false
+      },
+      {
+        "id": "todo-create-05",
+        "category": "todo_create",
+        "expected_action": "todo_create",
+        "predicted_action": "final_answer",
+        "valid_json": true,
+        "action_match": false,
+        "arguments_match": false
+      },
+      {
+        "id": "local-06",
+        "category": "local_rag",
+        "expected_action": "local_rag_search",
+        "predicted_action": "local_rag_search",
+        "valid_json": true,
+        "action_match": true,
+        "arguments_match": true
+      },
+      {
+        "id": "public-04",
+        "category": "public_web",
+        "expected_action": "public_web_search",
+        "predicted_action": "invalid_json",
+        "valid_json": false,
+        "action_match": false,
+        "arguments_match": false
+      },
+      {
+        "id": "public-08",
+        "category": "public_web",
+        "expected_action": "public_web_search",
+        "predicted_action": "local_rag_search",
+        "valid_json": true,
+        "action_match": false,
+        "arguments_match": false
+      },
+      {
+        "id": "local-04",
+        "category": "local_rag",
+        "expected_action": "local_rag_search",
+        "predicted_action": "local_rag_search",
+        "valid_json": true,
+        "action_match": true,
+        "arguments_match": true
+      },
+      {
+        "id": "calc-07",
+        "category": "calculator",
+        "expected_action": "calculator",
+        "predicted_action": "final_answer",
+        "valid_json": true,
+        "action_match": false,
+        "arguments_match": false
+      },
+      {
+        "id": "final-02",
+        "category": "final_answer",
+        "expected_action": "final_answer",
+        "predicted_action": "public_web_search",
+        "valid_json": true,
+        "action_match": false,
+        "arguments_match": false
+      },
+      {
+        "id": "memory-write-03",
+        "category": "memory_write",
+        "expected_action": "memory_write",
+        "predicted_action": "memory_write",
+        "valid_json": true,
+        "action_match": true,
+        "arguments_match": true
+      },
+      {
+        "id": "todo-list-03",
+        "category": "todo_list",
+        "expected_action": "todo_list",
+        "predicted_action": "todo_create",
+        "valid_json": true,
+        "action_match": false,
+        "arguments_match": false
+      },
+      {
+        "id": "calc-03",
+        "category": "calculator",
+        "expected_action": "calculator",
+        "predicted_action": "invalid_json",
+        "valid_json": false,
+        "action_match": false,
+        "arguments_match": false
+      }
+    ]
+  },
+  "sft": {
+    "total": 15,
+    "valid_json_rate": 1.0,
+    "action_accuracy": 0.7333333333333333,
+    "argument_match_rate": 0.7333333333333333,
+    "tool_precision": 0.9230769230769231,
+    "tool_recall": 0.9230769230769231,
+    "tool_needed_f1": 0.9230769230769231,
+    "over_tool_rate": 0.5,
+    "confusion_matrix": {
+      "weather_lookup": {
+        "final_answer": 1,
+        "weather_lookup": 1
+      },
+      "memory_read": {
+        "memory_read": 1
+      },
+      "final_answer": {
+        "public_web_search": 1,
+        "final_answer": 1
+      },
+      "asset_list": {
+        "asset_list": 1
+      },
+      "todo_create": {
+        "todo_create": 1
+      },
+      "local_rag_search": {
+        "public_web_search": 1,
+        "local_rag_search": 1
+      },
+      "public_web_search": {
+        "public_web_search": 2
+      },
+      "calculator": {
+        "calculator": 2
+      },
+      "memory_write": {
+        "memory_read": 1
+      },
+      "todo_list": {
+        "todo_list": 1
+      }
+    },
+    "per_case": [
+      {
+        "id": "weather-05",
+        "category": "weather",
+        "expected_action": "weather_lookup",
+        "predicted_action": "final_answer",
+        "valid_json": true,
+        "action_match": false,
+        "arguments_match": false
+      },
+      {
+        "id": "memory-read-06",
+        "category": "memory_read",
+        "expected_action": "memory_read",
+        "predicted_action": "memory_read",
+        "valid_json": true,
+        "action_match": true,
+        "arguments_match": true
+      },
+      {
+        "id": "final-01",
+        "category": "final_answer",
+        "expected_action": "final_answer",
+        "predicted_action": "public_web_search",
+        "valid_json": true,
+        "action_match": false,
+        "arguments_match": false
+      },
+      {
+        "id": "asset-01",
+        "category": "asset_list",
+        "expected_action": "asset_list",
+        "predicted_action": "asset_list",
+        "valid_json": true,
+        "action_match": true,
+        "arguments_match": true
+      },
+      {
+        "id": "weather-04",
+        "category": "weather",
+        "expected_action": "weather_lookup",
+        "predicted_action": "weather_lookup",
+        "valid_json": true,
+        "action_match": true,
+        "arguments_match": true
+      },
+      {
+        "id": "todo-create-05",
+        "category": "todo_create",
+        "expected_action": "todo_create",
+        "predicted_action": "todo_create",
+        "valid_json": true,
+        "action_match": true,
+        "arguments_match": true
+      },
+      {
+        "id": "local-06",
+        "category": "local_rag",
+        "expected_action": "local_rag_search",
+        "predicted_action": "public_web_search",
+        "valid_json": true,
+        "action_match": false,
+        "arguments_match": false
+      },
+      {
+        "id": "public-04",
+        "category": "public_web",
+        "expected_action": "public_web_search",
+        "predicted_action": "public_web_search",
+        "valid_json": true,
+        "action_match": true,
+        "arguments_match": true
+      },
+      {
+        "id": "public-08",
+        "category": "public_web",
+        "expected_action": "public_web_search",
+        "predicted_action": "public_web_search",
+        "valid_json": true,
+        "action_match": true,
+        "arguments_match": true
+      },
+      {
+        "id": "local-04",
+        "category": "local_rag",
+        "expected_action": "local_rag_search",
+        "predicted_action": "local_rag_search",
+        "valid_json": true,
+        "action_match": true,
+        "arguments_match": true
+      },
+      {
+        "id": "calc-07",
+        "category": "calculator",
+        "expected_action": "calculator",
+        "predicted_action": "calculator",
+        "valid_json": true,
+        "action_match": true,
+        "arguments_match": true
+      },
+      {
+        "id": "final-02",
+        "category": "final_answer",
+        "expected_action": "final_answer",
+        "predicted_action": "final_answer",
+        "valid_json": true,
+        "action_match": true,
+        "arguments_match": true
+      },
+      {
+        "id": "memory-write-03",
+        "category": "memory_write",
+        "expected_action": "memory_write",
+        "predicted_action": "memory_read",
+        "valid_json": true,
+        "action_match": false,
+        "arguments_match": false
+      },
+      {
+        "id": "todo-list-03",
+        "category": "todo_list",
+        "expected_action": "todo_list",
+        "predicted_action": "todo_list",
+        "valid_json": true,
+        "action_match": true,
+        "arguments_match": true
+      },
+      {
+        "id": "calc-03",
+        "category": "calculator",
+        "expected_action": "calculator",
+        "predicted_action": "calculator",
+        "valid_json": true,
+        "action_match": true,
+        "arguments_match": true
+      }
+    ]
+  },
+  "sft+dpo": {
+    "total": 15,
+    "valid_json_rate": 1.0,
+    "action_accuracy": 0.9333333333333333,
+    "argument_match_rate": 0.9333333333333333,
+    "tool_precision": 1.0,
+    "tool_recall": 0.9230769230769231,
+    "tool_needed_f1": 0.9600000000000001,
+    "over_tool_rate": 0.0,
+    "confusion_matrix": {
+      "weather_lookup": {
+        "final_answer": 1,
+        "weather_lookup": 1
+      },
+      "memory_read": {
+        "memory_read": 1
+      },
+      "final_answer": {
+        "final_answer": 2
+      },
+      "asset_list": {
+        "asset_list": 1
+      },
+      "todo_create": {
+        "todo_create": 1
+      },
+      "local_rag_search": {
+        "local_rag_search": 2
+      },
+      "public_web_search": {
+        "public_web_search": 2
+      },
+      "calculator": {
+        "calculator": 2
+      },
+      "memory_write": {
+        "memory_write": 1
+      },
+      "todo_list": {
+        "todo_list": 1
+      }
+    },
+    "per_case": [
+      {
+        "id": "weather-05",
+        "category": "weather",
+        "expected_action": "weather_lookup",
+        "predicted_action": "final_answer",
+        "valid_json": true,
+        "action_match": false,
+        "arguments_match": false
+      },
+      {
+        "id": "memory-read-06",
+        "category": "memory_read",
+        "expected_action": "memory_read",
+        "predicted_action": "memory_read",
+        "valid_json": true,
+        "action_match": true,
+        "arguments_match": true
+      },
+      {
+        "id": "final-01",
+        "category": "final_answer",
+        "expected_action": "final_answer",
+        "predicted_action": "final_answer",
+        "valid_json": true,
+        "action_match": true,
+        "arguments_match": true
+      },
+      {
+        "id": "asset-01",
+        "category": "asset_list",
+        "expected_action": "asset_list",
+        "predicted_action": "asset_list",
+        "valid_json": true,
+        "action_match": true,
+        "arguments_match": true
+      },
+      {
+        "id": "weather-04",
+        "category": "weather",
+        "expected_action": "weather_lookup",
+        "predicted_action": "weather_lookup",
+        "valid_json": true,
+        "action_match": true,
+        "arguments_match": true
+      },
+      {
+        "id": "todo-create-05",
+        "category": "todo_create",
+        "expected_action": "todo_create",
+        "predicted_action": "todo_create",
+        "valid_json": true,
+        "action_match": true,
+        "arguments_match": true
+      },
+      {
+        "id": "local-06",
+        "category": "local_rag",
+        "expected_action": "local_rag_search",
+        "predicted_action": "local_rag_search",
+        "valid_json": true,
+        "action_match": true,
+        "arguments_match": true
+      },
+      {
+        "id": "public-04",
+        "category": "public_web",
+        "expected_action": "public_web_search",
+        "predicted_action": "public_web_search",
+        "valid_json": true,
+        "action_match": true,
+        "arguments_match": true
+      },
+      {
+        "id": "public-08",
+        "category": "public_web",
+        "expected_action": "public_web_search",
+        "predicted_action": "public_web_search",
+        "valid_json": true,
+        "action_match": true,
+        "arguments_match": true
+      },
+      {
+        "id": "local-04",
+        "category": "local_rag",
+        "expected_action": "local_rag_search",
+        "predicted_action": "local_rag_search",
+        "valid_json": true,
+        "action_match": true,
+        "arguments_match": true
+      },
+      {
+        "id": "calc-07",
+        "category": "calculator",
+        "expected_action": "calculator",
+        "predicted_action": "calculator",
+        "valid_json": true,
+        "action_match": true,
+        "arguments_match": true
+      },
+      {
+        "id": "final-02",
+        "category": "final_answer",
+        "expected_action": "final_answer",
+        "predicted_action": "final_answer",
+        "valid_json": true,
+        "action_match": true,
+        "arguments_match": true
+      },
+      {
+        "id": "memory-write-03",
+        "category": "memory_write",
+        "expected_action": "memory_write",
+        "predicted_action": "memory_write",
+        "valid_json": true,
+        "action_match": true,
+        "arguments_match": true
+      },
+      {
+        "id": "todo-list-03",
+        "category": "todo_list",
+        "expected_action": "todo_list",
+        "predicted_action": "todo_list",
+        "valid_json": true,
+        "action_match": true,
+        "arguments_match": true
+      },
+      {
+        "id": "calc-03",
+        "category": "calculator",
+        "expected_action": "calculator",
+        "predicted_action": "calculator",
+        "valid_json": true,
+        "action_match": true,
+        "arguments_match": true
+      }
+    ]
+  }
+}

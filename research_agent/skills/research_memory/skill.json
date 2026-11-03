@@ -1,0 +1,28 @@
+{
+  "name": "research_memory",
+  "title": "研究记忆",
+  "description": "读取或写入项目 working、episodic、semantic memory，适合追问前文、长期研究线索和用户偏好。",
+  "tags": ["memory", "context"],
+  "tools": [
+    {
+      "name": "memory_read",
+      "intent": "memory_lookup",
+      "description": "读取当前项目的 working/episodic/semantic memory，适用于刚才说过什么、项目记住了什么、用户偏好等问题。",
+      "input_schema": {"query": "记忆检索问题，字符串，可省略"},
+      "read_only": true,
+      "risk_level": "low",
+      "tags": ["memory", "context"],
+      "handler": "research_agent.skills.research_memory.handler:memory_read"
+    },
+    {
+      "name": "memory_write",
+      "intent": "memory_write",
+      "description": "写入一条短期工作记忆，适用于用户明确要求记住某个偏好、约束或事实。",
+      "input_schema": {"key": "记忆键", "content": "要记住的内容", "importance": "0-1，可选"},
+      "read_only": false,
+      "risk_level": "medium",
+      "tags": ["memory", "write", "side-effect"],
+      "handler": "research_agent.skills.research_memory.handler:memory_write"
+    }
+  ]
+}

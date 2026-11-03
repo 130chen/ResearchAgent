@@ -1,0 +1,18 @@
+{
+  "name": "project_literature_rag",
+  "title": "项目文献检索",
+  "description": "检索已导入论文、笔记和项目资料，形成带引用的研究回答。",
+  "tags": ["rag", "citation", "literature"],
+  "tools": [
+    {
+      "name": "local_rag_search",
+      "intent": "project_evidence_lookup",
+      "description": "检索本项目/全局知识库中的资产内容，适用于论文、代码说明、项目资料和需要引用本地证据的问题。",
+      "input_schema": {"query": "检索问题，字符串"},
+      "read_only": true,
+      "risk_level": "low",
+      "tags": ["rag", "citation", "literature"],
+      "handler": "research_agent.skills.project_literature_rag.handler:local_rag_search"
+    }
+  ]
+}
