@@ -14,10 +14,10 @@ from sqlalchemy.orm import Session
 
 from research_agent.config import settings
 from research_agent.context.db_models import EpisodicMemoryItem, SemanticMemoryFact, WorkingMemoryItem
-from research_agent.document.processing import token_count
+from research_agent.rag.ingestion.processing import token_count
 from research_agent.context.models import MemoryItem, MemoryRecordResponse
 from research_agent.memory.semantic_store import get_semantic_memory_store
-from research_agent.vector_store import tokenize
+from research_agent.rag.vector_store import tokenize
 
 
 def utc_now() -> datetime:

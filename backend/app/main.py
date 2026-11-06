@@ -16,7 +16,7 @@ try:
     from app import _bootstrap as _bootstrap
 except ModuleNotFoundError:
     from backend.app import _bootstrap as _bootstrap
-from research_agent.document.asset_ingest import parse_uploaded_asset
+from research_agent.rag.ingestion.asset_ingest import parse_uploaded_asset
 from research_agent.config import settings
 from research_agent.context.db import get_db, init_db
 from research_agent.context.models import (
@@ -41,6 +41,9 @@ from research_agent.context.models import (
     TodoUpdate,
 )
 from research_agent.memory.semantic_store import ensure_semantic_memory_store
+from research_agent.agent.tools import reset_agent_tool_registry
+from research_agent.mcp.bootstrap import build_github_mcp_provider, register_mcp_tools
+from research_agent.runtime.bootstrap import get_tool_registry
 from research_agent.actions.assets import (
     create_asset,
     delete_asset,
@@ -61,9 +64,7 @@ from research_agent.actions.projects import (
 )
 from research_agent.actions.research import (
     create_agent_and_run,
-    create_and_run,
     stream_agent_events,
-    stream_research_events,
 )
 from research_agent.actions.todos import (
     create_todo,
@@ -82,7 +83,7 @@ from research_agent.actions.services import (
     resumable_upload_status,
     upload_resumable_asset_chunk,
 )
-from research_agent.vector_store import ensure_vector_store
+from research_agent.rag.vector_store import ensure_vector_store
 
 
 static_dir = Path(__file__).parent / "static"
@@ -98,11 +99,28 @@ def format_file_size(size: int) -> str:
 
 
 @asynccontextmanager
-async def lifespan(_: FastAPI):
+async def lifespan(app: FastAPI):
     init_db()
     ensure_vector_store()
     ensure_semantic_memory_store()
-    yield
+
+    mcp_provider = build_github_mcp_provider()
+    if mcp_provider is not None:
+        registered = await register_mcp_tools(
+            get_tool_registry(),
+            mcp_provider,
+            allowlist=frozenset(settings.mcp_github_tool_allowlist),
+        )
+        if registered:
+            reset_agent_tool_registry()
+        logger.info("mcp_tools_registered server=github count=%s", registered)
+    app.state.mcp_provider = mcp_provider
+
+    try:
+        yield
+    finally:
+        if mcp_provider is not None and mcp_provider.is_connected:
+            await mcp_provider.close()
 
 
 app = FastAPI(
@@ -274,7 +292,7 @@ async def create_and_run_endpoint(
     db: Session = Depends(get_db),
 ) -> ResearchRunDetailResponse:
     try:
-        result = create_and_run(db, project_id, session_id, payload)
+        result = await create_agent_and_run(db, project_id, session_id, payload)
         background_tasks.add_task(run_long_term_memory_maintenance, project_id, session_id, payload.sequence_id)
         return result
     except ValueError as exc:
@@ -299,9 +317,9 @@ async def create_and_run_stream_endpoint(
         "todo_id": payload.todo_id,
     }
 
-    def event_stream():
+    async def event_stream():
         try:
-            for event in stream_research_events(
+            async for event in stream_agent_events(
                 db,
                 TurnScopedRequest.model_validate(request_payload),
             ):
@@ -330,7 +348,7 @@ async def create_agent_and_run_endpoint(
     db: Session = Depends(get_db),
 ) -> ResearchRunDetailResponse:
     try:
-        result = create_agent_and_run(db, project_id, session_id, payload)
+        result = await create_agent_and_run(db, project_id, session_id, payload)
         background_tasks.add_task(run_long_term_memory_maintenance, project_id, session_id, payload.sequence_id)
         return result
     except ValueError as exc:
@@ -355,9 +373,9 @@ async def create_agent_and_run_stream_endpoint(
         "todo_id": payload.todo_id,
     }
 
-    def event_stream():
+    async def event_stream():
         try:
-            for event in stream_agent_events(
+            async for event in stream_agent_events(
                 db,
                 TurnScopedRequest.model_validate(request_payload),
             ):

@@ -54,16 +54,16 @@ You have two execution paths:
 1. Click `执行` on a TODO
 2. Enter a custom question in the `执行面板`
 
-By default, the system runs the Plan-ReAct MCP path:
+All runs use the same agent loop:
 
 - context packing
-- structured planning
-- per-node ReAct actions through configured MCP capabilities
-- cited answer synthesis from observations
+- plan generation
+- tool selection (local RAG is the `local_rag_search` tool, alongside weather, web, memory, TODO, asset and calculator tools)
+- cited answer synthesis
 - memory consolidation
 
-Local hybrid retrieval remains available in the legacy RAG path and through
-agent tools that search uploaded assets.
+Local hybrid retrieval is available only through `local_rag_search`; there is
+no separate RAG execution path.
 
 ## 6. Review Results
 

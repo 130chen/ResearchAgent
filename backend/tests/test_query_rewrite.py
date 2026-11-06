@@ -25,7 +25,7 @@ from research_agent.actions.services import (  # noqa: E402
     query_rewrite_search_queries,
     step_back_query,
 )
-from research_agent.vector_store import reset_vector_store  # noqa: E402
+from research_agent.rag.vector_store import reset_vector_store  # noqa: E402
 
 
 def make_asset(asset_id: str, title: str, sections: list[tuple[str, str]]) -> Asset:

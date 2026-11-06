@@ -54,6 +54,34 @@ Open:
 http://127.0.0.1:8001/
 ```
 
+## Configuration
+
+Runtime settings are read from environment variables and from `.env` files.
+Copy the tracked example and edit it:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+The `.env` file is gitignored. Supported locations, in precedence order:
+
+1. Real environment variables (always win).
+2. `./.env` (the current working directory, normally `backend/.env`).
+3. `backend/.env`.
+4. Project-root `.env`.
+
+A minimal `.env` for the LLM:
+
+```text
+LLM_PROVIDER=deepseek
+LLM_MODEL=deepseek-chat
+LLM_API_BASE=https://api.deepseek.com
+LLM_API_KEY=sk-your-key
+```
+
+The backend must be restarted after changing `.env`. Do not add inline
+comments after values (e.g. `KEY=value  # note`).
+
 ## MySQL
 
 Local defaults:

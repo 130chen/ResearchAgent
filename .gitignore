@@ -7,6 +7,10 @@
 .web
 .orion
 
+# Local runtime data (SQLite database used with DATABASE_URL=sqlite:///, uploads)
+backend/data/researchAgent2/app.db
+backend/data/researchAgent2/uploads/
+
 # Claude / AI assistant artifacts
 docs/superpowers/
 docs/plans/

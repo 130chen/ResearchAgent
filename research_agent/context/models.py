@@ -229,7 +229,7 @@ class PlanTasksResponse(BaseModel):
     project_id: str
     session_id: str
     sequence_id: int
-    planner_mode: str = "plan_react_mcp"
+    planner_mode: str = "agent_loop"
     plan_summary: str = ""
     search_queries: list[str] = Field(default_factory=list)
     query_rewrite: QueryRewriteResponse = Field(default_factory=QueryRewriteResponse)

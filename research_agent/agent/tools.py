@@ -2,7 +2,14 @@ from __future__ import annotations
 
 from typing import Any
 
-from research_agent.agent.schemas import AgentDecision, AgentToolSpec, ResearchSkillSpec
+from research_agent.agent.schemas import (
+    AgentDecision,
+    AgentToolObservation,
+    AgentToolSpec,
+    ResearchSkillSpec,
+)
+from research_agent.runtime.bootstrap import get_tool_registry
+from research_agent.runtime.contracts import ToolContext
 from research_agent.skills import get_skill_registry
 
 
@@ -20,34 +27,66 @@ def register_agent_tool(spec: AgentToolSpec) -> AgentToolSpec:
     return spec
 
 
+def reset_agent_tool_registry() -> None:
+    """Force the next ensure_research_tool_registry() call to rebuild.
+
+    Needed after MCP tools register at startup: the catalog cache is
+    built once and would otherwise freeze without them if anything read
+    it earlier.
+    """
+    _RESEARCH_SKILL_REGISTRY.clear()
+    _AGENT_TOOL_REGISTRY.clear()
+
+
 def ensure_research_tool_registry() -> None:
+    """Build the agent-facing catalog from the typed runtime registry.
+
+    Tool metadata and input schemas come from the Tool classes and their
+    Pydantic models. Skill manifests are only responsible for grouping tools.
+    """
+
     if _RESEARCH_SKILL_REGISTRY and _AGENT_TOOL_REGISTRY:
         return
     _RESEARCH_SKILL_REGISTRY.clear()
     _AGENT_TOOL_REGISTRY.clear()
-    registry = get_skill_registry()
-    for manifest in registry.skills():
-        tools = manifest.get("tools") or []
+    skill_registry = get_skill_registry()
+    tools_by_name = {tool.name: tool for tool in get_tool_registry().list_tools()}
+
+    tool_to_skill: dict[str, str] = {}
+    for manifest in skill_registry.skills():
+        skill_name = str(manifest["name"])
+        tool_names = tuple(str(item) for item in manifest.get("tools", []))
+        missing = [name for name in tool_names if name not in tools_by_name]
+        if missing:
+            raise ValueError(f"Skill {skill_name} references unknown tools: {missing}")
+        for tool_name in tool_names:
+            owner = tool_to_skill.get(tool_name)
+            if owner is not None and owner != skill_name:
+                raise ValueError(
+                    f"Tool {tool_name} is claimed by both {owner} and {skill_name}"
+                )
+            tool_to_skill[tool_name] = skill_name
         register_research_skill(
             ResearchSkillSpec(
-                name=str(manifest["name"]),
-                title=str(manifest.get("title") or manifest["name"]),
+                name=skill_name,
+                title=str(manifest.get("title") or skill_name),
                 description=str(manifest.get("description") or ""),
-                tool_names=tuple(str(tool["name"]) for tool in tools if isinstance(tool, dict) and tool.get("name")),
+                tool_names=tool_names,
                 tags=tuple(str(tag) for tag in manifest.get("tags", [])),
             )
         )
-    for tool in registry.tools():
+
+    for name, tool in tools_by_name.items():
         register_agent_tool(
             AgentToolSpec(
-                name=str(tool["name"]),
-                skill=str(tool["skill"]),
-                intent=str(tool.get("intent") or ""),
-                description=str(tool.get("description") or ""),
-                input_schema=dict(tool.get("input_schema") or {}),
-                read_only=bool(tool.get("read_only", True)),
-                risk_level=str(tool.get("risk_level") or "low"),
-                tags=tuple(str(tag) for tag in tool.get("tags", [])),
+                name=name,
+                skill=tool_to_skill.get(name, ""),
+                intent=tool.intent,
+                description=tool.description,
+                input_schema=tool.input_schema(),
+                read_only=tool.read_only,
+                risk_level=tool.risk_level,
+                tags=tool.tags,
             )
         )
 
@@ -111,16 +150,23 @@ def agent_tool_catalog_payload() -> list[dict[str, object]]:
     return [agent_tool_spec_payload(tool) for tool in agent_tool_catalog()]
 
 
-def execute_agent_tool(
+async def execute_agent_tool(
     db: Any,
     request: Any,
     context: Any,
     decision: AgentDecision,
-) -> Any:
-    return get_skill_registry().execute_tool(
+) -> AgentToolObservation:
+    """Execute one text-JSON agent action through the typed runtime registry."""
+
+    result = await get_tool_registry().execute(
         decision.action,
-        db=db,
-        request=request,
-        context=context,
-        arguments=decision.arguments,
+        ToolContext(db=db, request=request, build_context=context),
+        decision.arguments,
+    )
+    return AgentToolObservation(
+        tool_name=result.tool_name,
+        summary=result.summary,
+        content=result.content,
+        evidence_items=result.evidence_items,
+        metadata=result.metadata,
     )

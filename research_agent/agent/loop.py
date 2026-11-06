@@ -1,7 +1,8 @@
 from __future__ import annotations
 
+import asyncio
 import json
-from typing import Any, Callable, Iterator
+from typing import Any, AsyncIterator, Callable
 
 import httpx
 from sqlalchemy.orm import Session
@@ -10,6 +11,7 @@ from research_agent.agent.planner import agent_plan, choose_agent_next_step
 from research_agent.agent.schemas import AgentToolObservation
 from research_agent.agent.tools import execute_agent_tool
 from research_agent.config import settings
+from research_agent.runtime.errors import ToolError
 from research_agent.context.models import (
     AnswerResponse,
     BuildContextResponse,
@@ -20,14 +22,28 @@ from research_agent.context.models import (
     TurnScopedRequest,
 )
 
-
-def execute_agent_plan(
+async def execute_agent_plan(
     db: Session,
     request: TurnScopedRequest,
     context: BuildContextResponse,
     *,
     on_step: Callable[[PlanExecutionStep], None] | None = None,
 ) -> tuple[PlanTasksResponse, RetrieveResponse, AnswerResponse]:
+    if (
+        settings.agent_tool_protocol == "native"
+        and settings.llm_provider in {"deepseek", "openai"}
+        and settings.llm_api_key
+    ):
+        from research_agent.agent.loop_native import (
+            execute_agent_plan as execute_native_agent_plan,
+        )
+
+        return await execute_native_agent_plan(
+            db,
+            request,
+            context,
+            on_step=on_step,
+        )
     from research_agent.actions import services as svc
 
     plan = agent_plan(request)
@@ -43,8 +59,8 @@ def execute_agent_plan(
     #追踪3个变量 decision observation history
     #agent loop
     for step_number in range(1, max(settings.agent_max_steps, 1) + 1):
-        #llm决定
-        decision = choose_agent_next_step(request, context, history)
+        #llm决定；choose_agent_next_step 内部用同步 httpx 调用 LLM，丢进线程池，不卡事件循环
+        decision = await asyncio.to_thread(choose_agent_next_step, request, context, history)
         action_summary = (
             f"thought={decision.thought or '未提供'}; "
             f"action={decision.action}; args={json.dumps(decision.arguments, ensure_ascii=False, default=str)}"
@@ -83,18 +99,23 @@ def execute_agent_plan(
             break
         #执行工具
         try:
-            observation = execute_agent_tool(db, request, context, decision)
+            observation = await execute_agent_tool(db, request, context, decision)
             evidence_items = svc.append_agent_evidence(evidence_items, observation.evidence_items)
             observation_summary = observation.summary
             observation_status = "completed"
             observation_content = observation.content
-        except (httpx.HTTPError, ValueError, ZeroDivisionError) as exc:
+        except (ToolError, httpx.HTTPError, ValueError, ZeroDivisionError) as exc:
+            error_text = (
+                str(exc.details.get("error") or exc.message)
+                if isinstance(exc, ToolError)
+                else str(exc)
+            )
             observation = AgentToolObservation(
                 tool_name=decision.action,
-                summary=f"工具调用失败：{exc}",
-                content=f"工具 {decision.action} 调用失败：{exc}",
+                summary=f"工具调用失败：{error_text}",
+                content=f"工具 {decision.action} 调用失败：{error_text}",
                 evidence_items=[],
-                metadata={"error": str(exc)},
+                metadata={"error": error_text},
             )
             observation_summary = observation.summary
             observation_status = "failed"
@@ -124,7 +145,8 @@ def execute_agent_plan(
         )
     #如果还没有最终答案，则尝试生成
     if not final_text.strip():
-        final_text, synthesized = svc.synthesize_agent_answer(
+        final_text, synthesized = await asyncio.to_thread(
+            svc.synthesize_agent_answer,
             request,
             mode="agent_loop",
             final_text="",
@@ -151,7 +173,8 @@ def execute_agent_plan(
     answer_text = final_text.strip()
     direct_fallback_used = False
     if svc.agent_should_use_direct_llm_fallback(answer_text, history, evidence_items):
-        fallback = svc.try_direct_llm_answer(
+        fallback = await asyncio.to_thread(
+            svc.try_direct_llm_answer,
             request,
             reason="agent tools did not produce usable evidence or answer",
             packed_context=context.packed_context,
@@ -193,13 +216,14 @@ def execute_agent_plan(
     return plan, retrieval, answer
 
 
-def run_agent_research(db: Session, request: TurnScopedRequest) -> Any:
+async def run_agent_research(db: Session, request: TurnScopedRequest) -> Any:
     from research_agent.actions.research import run_agent_research as research_run_agent_research
 
-    return research_run_agent_research(db, request)
+    return await research_run_agent_research(db, request)
 
 
-def stream_agent_events(db: Session, request: TurnScopedRequest) -> Iterator[dict[str, object]]:
+async def stream_agent_events(db: Session, request: TurnScopedRequest) -> AsyncIterator[dict[str, object]]:
     from research_agent.actions.research import stream_agent_events as research_stream_agent_events
 
-    yield from research_stream_agent_events(db, request)
+    async for event in research_stream_agent_events(db, request):
+        yield event

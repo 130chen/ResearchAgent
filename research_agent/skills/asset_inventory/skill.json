@@ -2,17 +2,11 @@
   "name": "asset_inventory",
   "title": "资料资产盘点",
   "description": "列出当前知识库资产，帮助确认已导入论文、笔记和数据。",
-  "tags": ["asset", "inventory"],
+  "tags": [
+    "asset",
+    "inventory"
+  ],
   "tools": [
-    {
-      "name": "asset_list",
-      "intent": "asset_inventory",
-      "description": "列出全局知识库资产，适用于用户询问有哪些资料/文档/资产。",
-      "input_schema": {},
-      "read_only": true,
-      "risk_level": "low",
-      "tags": ["asset", "inventory"],
-      "handler": "research_agent.skills.asset_inventory.handler:asset_list"
-    }
+    "asset_list"
   ]
 }

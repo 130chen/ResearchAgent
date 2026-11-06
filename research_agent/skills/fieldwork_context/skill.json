@@ -2,17 +2,11 @@
   "name": "fieldwork_context",
   "title": "外出调研环境",
   "description": "查询天气等实时环境信息，适合外出调研、会议或采样活动判断。",
-  "tags": ["weather", "fieldwork"],
+  "tags": [
+    "weather",
+    "fieldwork"
+  ],
   "tools": [
-    {
-      "name": "weather_lookup",
-      "intent": "realtime_weather",
-      "description": "查询实时天气事实，适用于天气、气温、降水、风速、出行或活动适宜性判断。",
-      "input_schema": {"query": "包含城市/地点的天气问题，字符串"},
-      "read_only": true,
-      "risk_level": "low",
-      "tags": ["weather", "realtime"],
-      "handler": "research_agent.skills.fieldwork_context.handler:weather_lookup"
-    }
+    "weather_lookup"
   ]
 }

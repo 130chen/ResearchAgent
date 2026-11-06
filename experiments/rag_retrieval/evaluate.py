@@ -31,7 +31,7 @@ from research_agent.actions.services import (  # noqa: E402
 )
 from research_agent.context.db_models import Asset  # noqa: E402
 from research_agent.context.models import TurnScopedRequest  # noqa: E402
-from research_agent.vector_store import reset_vector_store  # noqa: E402
+from research_agent.rag.vector_store import reset_vector_store  # noqa: E402
 
 
 def read_jsonl(path: Path) -> list[dict[str, Any]]:

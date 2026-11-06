@@ -158,11 +158,11 @@ function nextSequenceId() {
 }
 
 function runModeLabel() {
-  return "Plan-ReAct MCP Agent";
+  return "Agent（RAG 为工具）";
 }
 
 function plannerModeForStreamingRun() {
-  return "plan_react_mcp";
+  return "agent_loop";
 }
 
 function runPathForMode() {

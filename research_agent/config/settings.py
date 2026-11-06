@@ -5,6 +5,11 @@ from pathlib import Path
 
 from pydantic import BaseModel
 
+from research_agent.config.env_loader import load_env_files
+
+
+load_env_files()
+
 
 def _split_csv(value: str) -> list[str]:
     return [item.strip() for item in value.split(",") if item.strip()]
@@ -55,7 +60,6 @@ class Settings(BaseModel):
     reranker_device: str = os.getenv("RERANKER_DEVICE", "cpu")
     reranker_batch_size: int = int(os.getenv("RERANKER_BATCH_SIZE", "2"))
     reranker_max_length: int = int(os.getenv("RERANKER_MAX_LENGTH", "1024"))
-    execution_mode: str = os.getenv("EXECUTION_MODE", "local_rag")
     query_rewrite_enabled: bool = os.getenv("QUERY_REWRITE_ENABLED", "true").lower() in {"1", "true", "yes", "on"}
     query_rewrite_hyde_enabled: bool = os.getenv("QUERY_REWRITE_HYDE_ENABLED", "true").lower() in {
         "1",
@@ -84,6 +88,10 @@ class Settings(BaseModel):
     upload_max_bytes: int = int(os.getenv("UPLOAD_MAX_BYTES", str(100 * 1024 * 1024)))
     resumable_upload_max_bytes: int = int(os.getenv("RESUMABLE_UPLOAD_MAX_BYTES", str(1024 * 1024 * 1024)))
     resumable_upload_chunk_size: int = int(os.getenv("RESUMABLE_UPLOAD_CHUNK_SIZE", str(8 * 1024 * 1024)))
+    resumable_upload_backend: str = os.getenv("RESUMABLE_UPLOAD_BACKEND", "auto").strip().lower()
+    resumable_upload_local_dir: Path = Path(
+        os.getenv("RESUMABLE_UPLOAD_LOCAL_DIR", "./data/researchAgent2/uploads")
+    )
     live_tools_enabled: bool = os.getenv("LIVE_TOOLS_ENABLED", "true").lower() in {"1", "true", "yes", "on"}
     llm_tool_planner_enabled: bool = os.getenv("LLM_TOOL_PLANNER_ENABLED", "true").lower() in {
         "1",
@@ -93,6 +101,10 @@ class Settings(BaseModel):
     }
     llm_tool_planner_timeout_seconds: float = float(os.getenv("LLM_TOOL_PLANNER_TIMEOUT_SECONDS", "20.0"))
     agent_max_steps: int = int(os.getenv("AGENT_MAX_STEPS", "5"))
+
+    #待删除
+    agent_tool_protocol: str = os.getenv("AGENT_TOOL_PROTOCOL", "text_json").strip().lower()
+
     public_web_search_enabled: bool = os.getenv("PUBLIC_WEB_SEARCH_ENABLED", "true").lower() in {
         "1",
         "true",
@@ -115,6 +127,9 @@ class Settings(BaseModel):
         os.getenv("MCP_GITHUB_ALLOWED_SIDE_EFFECT_TOOLS", "")
     )
     github_personal_access_token: str = os.getenv("GITHUB_PERSONAL_ACCESS_TOKEN", "")
+    mcp_github_tool_allowlist: list[str] = _split_csv(
+        os.getenv("MCP_GITHUB_TOOL_ALLOWLIST", "get_me,search_repositories,search_code")
+    )
     mcp_protocol_version: str = os.getenv("MCP_PROTOCOL_VERSION", "2025-06-18")
     mcp_request_timeout_seconds: float = float(os.getenv("MCP_REQUEST_TIMEOUT_SECONDS", "30.0"))
     mcp_initialize_timeout_seconds: float = float(os.getenv("MCP_INITIALIZE_TIMEOUT_SECONDS", "20.0"))

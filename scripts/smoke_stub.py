@@ -30,7 +30,6 @@ os.environ["VECTOR_STORE_PROVIDER"] = "stub"
 os.environ["EMBEDDING_PROVIDER"] = "stub"
 os.environ["LLM_PROVIDER"] = "stub"
 os.environ["LLM_API_KEY"] = ""
-os.environ["EXECUTION_MODE"] = "local_rag"
 os.environ["LIVE_TOOLS_ENABLED"] = "false"
 os.environ["MCP_ENABLED"] = "false"
 
@@ -83,10 +82,10 @@ def main() -> None:
         print(f"skills={len(skills.get('skills', []))} tools={len(skills.get('tools', []))}")
         print("tools=" + ", ".join(tool["name"] for tool in skills.get("tools", [])))
 
-        print("\n== plan-and-solve path (/run) ==")
+        print("\n== unified agent path (/run, RAG is a tool) ==")
         run_turn(client, project_id, plan_session["id"], 1, "帮我梳理一下这个项目的检索流程。", agent=False)
 
-        print("\n== agent loop path (/agent/run) ==")
+        print("\n== unified agent path (/agent/run) ==")
         agent_id = agent_session["id"]
         run_turn(client, project_id, agent_id, 1, "请记住：我偏好简洁的中文回答。", agent=True)
         run_turn(client, project_id, agent_id, 2, "我刚才说了什么偏好？", agent=True)

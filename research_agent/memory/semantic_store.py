@@ -10,7 +10,7 @@ except ModuleNotFoundError:  # pragma: no cover - optional dependency in stub te
     models = None
 
 from research_agent.config import settings
-from research_agent.vector_store import (
+from research_agent.rag.vector_store import (
     BgeM3Embedder,
     BgeReranker,
     bm25_search,

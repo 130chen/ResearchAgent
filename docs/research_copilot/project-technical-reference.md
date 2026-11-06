@@ -1,67 +1,58 @@
 # 项目技术速查
 
-最后更新：2026-06-27
+最后更新：2026-11-04
 
-本文档记录 Research Copilot 当前重要的运行时选型和实现细节。配置的事实来源以 `backend/app/config.py` 和 `.env.example` 为准；当模型、检索、记忆或工具路由行为变化时，需要同步更新本文档。
+本文档记录 Research Copilot 当前重要的运行时选型和实现细节。配置的事实来源以 `research_agent/config/settings.py` 和 `.env.example` 为准；当模型、检索、记忆或工具路由行为变化时，需要同步更新本文档。
 
 ## 执行框架
 
-前端当前默认使用 Plan-ReAct MCP 路径：
+所有用户问答现在统一走 Agent 路径，不再有独立的 RAG 主流程。
 
 - 前端请求路径：`/api/v1/projects/{project_id}/sessions/{session_id}/run/stream`
-- 后端流式函数：`stream_research_events`
-- 后端非流式主函数：`run_research`
-- Planner 模式：`plan_react_mcp`
-- 默认执行模式环境变量：`EXECUTION_MODE=plan_react_mcp`
-
-默认流程：
-
-1. 从会话历史、资产、TODO 状态和分层记忆构建项目上下文。
-2. 初始化 GitHub MCP client，执行 `initialize -> notifications/initialized` 握手。
-3. 通过 MCP 拉取能力目录：`tools/list`、`resources/list`、`prompts/list`，并处理 cursor 分页。
-4. 调用 DeepSeek 输出结构化 plan：`plan_summary` 和 `tasks[]`。
-5. 每个 plan node 独立执行 ReAct loop，默认最多 `PLAN_REACT_DEFAULT_NODE_ITERATIONS=4` 轮。
-6. 每轮 ReAct 由 DeepSeek 输出固定 JSON：`thought`、`action`、`server`、`capability_type`、`name`、`arguments`、`is_done`、`answer_fragment`。
-7. 当 `action=mcp_call` 时执行 MCP tool/resource/prompt，并把结果追加为 observation。
-8. 当 `is_done=true` 或 action 不是 MCP 调用时结束当前节点，进入下一个 plan node。
-9. 所有节点完成后，DeepSeek 基于 observations 生成最终答案和 citation。
-10. 沉淀 working、episodic、semantic 三层记忆。
-11. 持久化本次 run，包括 context、plan、retrieval、answer、memory 和 trace metadata。
-
-默认 plan 限制：
-
-| 配置项 | 默认值 | 说明 |
-|---|---:|---|
-| `PLAN_REACT_MAX_TASKS` | `6` | 单次运行最多计划节点数。 |
-| `PLAN_REACT_DEFAULT_NODE_ITERATIONS` | `4` | 每个节点默认 ReAct 循环上限。 |
-| `PLAN_REACT_LLM_TIMEOUT_SECONDS` | `60.0` | planner、ReAct decision、final answer 的单次 LLM 超时。 |
-
-`/run/stream` 会在 Plan-ReAct MCP 后台执行时通过队列转发事件：planner 产出 plan 后先发送 `plan`，每个 ReAct action/observation 追加发送 `trace`，最后发送 summary、answer、quality 和 complete。流式事件仍兼容旧前端事件类型：
-
-- `plan`
-- `trace`
-- `solver_summary`
-- `answer_delta`
-- `answer_quality`
-- `complete`
-
-其中 `trace` 增加以下 action：
-
-- `plan_node_start`
-- `react_action`
-- `mcp_observation`
-- `plan_node_complete`
-- `blocked_tool`
-
-旧的本地 Plan-and-Solve/RAG 逻辑仍保留在 `services.py` 内部，作为兼容路径存在，但不再是前端默认调用方式。项目中还存在一条单独的 Plan-Act-Observe Agent 路径：
-
-- 接口路径：`/api/v1/projects/{project_id}/sessions/{session_id}/agent/run/stream`
+- 等价 Agent 路径：`/api/v1/projects/{project_id}/sessions/{session_id}/agent/run/stream`
 - 后端流式函数：`stream_agent_events`
 - 后端非流式主函数：`run_agent_research`
 - Planner 模式：`agent_loop`
 - 最大步数环境变量：`AGENT_MAX_STEPS=5`
 
-Agent 路径允许模型或回退规则每一步选择一个工具，执行后写入观察结果，再继续下一步，直到输出 `final_answer` 或达到最大步数。
+默认流程：
+
+1. 从会话历史、资产、TODO 状态和分层记忆构建项目上下文。
+2. 生成 Plan-Act-Observe 计划（`agent_plan`）。
+3. 每一步由 LLM 或离线规则回退选择一个工具，或输出 `final_answer`。
+4. 工具结果写入 observation 和 evidence；`local_rag_search` 返回带编号的本地证据。
+5. 信息足够后生成最终答案和 citation；工具失败时允许换工具或直接回答兜底。
+6. 沉淀 working、episodic、semantic 三层记忆。
+7. 持久化本次 run，包括 context、plan、retrieval、answer、memory 和 trace metadata。
+
+RAG 是 Agent 的一个工具，而不是独立执行路径：
+
+- 工具名：`local_rag_search`
+- 实现：`research_agent/tools/local_rag_search/tool.py`
+- 职责：Query Rewrite + 混合检索 + 证据编号
+- 不负责：决定是否检索、多轮规划、最终答案生成
+
+工具的唯一定义源是 Python：
+
+- 每个工具在 `research_agent/tools/<tool_name>/tool.py` 中定义一个 `Tool` 子类。
+- 参数由 Pydantic 输入模型声明，JSON Schema 通过 `model_json_schema()` 自动生成。
+- `research_agent/runtime/bootstrap.py` 统一注册 9 个工具。
+- text-JSON Agent 循环与原生 tool calling 都通过同一个 `ToolRegistry` 校验和执行。
+- `research_agent/skills/*/skill.json` 只负责把工具分组，不再定义工具参数。
+- 旧的 `tool.json`、`handler.py` 和 `tools/registry.py` 已删除。
+
+`/api/v1/skills` 返回的 `input_schema` 现在是标准 JSON Schema（包含 `type`、`properties`、`required` 和 `additionalProperties`）。
+
+`/run/stream` 与 `/agent/run/stream` 都会发送以下事件：
+
+- `plan`
+- `trace`（action：`agent_action`、`agent_observation`、`agent_final`）
+- `solver_summary`
+- `answer_delta`
+- `answer_quality`
+- `complete`
+
+旧的 Plan-ReAct-MCP 和本地 Plan-and-Solve 代码仍保留在 `services.py` / `rag` 内部，但已经没有任何 API 入口调用它们。
 
 ## LLM 配置
 
@@ -74,17 +65,14 @@ Agent 路径允许模型或回退规则每一步选择一个工具，执行后�
 | `LLM_API_BASE` | `https://api.deepseek.com` |
 | `LLM_API_KEY` | 默认空 |
 
-默认 `plan_react_mcp` 路径强依赖 LLM。只有当 `LLM_PROVIDER=deepseek` 且配置了 `LLM_API_KEY` 时，默认 `/run` 和 `/run/stream` 才会继续执行；如果 key 为空，会返回明确配置错误，不再伪装成旧的确定性 Plan-and-Solve 流程。
+系统不强制依赖 LLM。配置了 LLM key 时，Agent 使用 LLM 做下一步决策和最终综合；没有 key 或 `LLM_PROVIDER=stub` 时，使用确定性规则回退，但仍然走同一个 Agent 循环和 RAG 工具。
 
 依赖 LLM 的行为：
 
-- Plan-ReAct MCP 的结构化 plan 生成。
-- 每个 plan node 内的 ReAct decision 生成。
-- 基于 MCP observations 的最终答案综合。
-- 流式答案输出。
+- Agent 下一步决策（`choose_agent_next_step`）和原生 tool calling。
+- 最终答案综合。
+- 工具失败或证据不足时的直接回答兜底。
 - weather/public-web 工具返回事实后的答案润色。
-- `LLM_TOOL_PLANNER_ENABLED=true` 时的可选实时工具 planner。
-- `/agent/run` 旧 Agent 模式下的可选下一步决策和最终综合。
 
 ## MCP Client 与 GitHub MCP Server
 
@@ -160,7 +148,7 @@ Docker 行为：
 
 实现细节：
 
-- 实现在 `backend/app/vector_store.py` 的 `BgeM3Embedder` 中。
+- 实现在 `research_agent/rag/vector_store/store.py` 的 `BgeM3Embedder` 中。
 - 模型文件通过 `huggingface_hub.snapshot_download` 下载到 `EMBEDDING_MODEL_DIR`。
 - Embedding 使用 Hugging Face `AutoTokenizer` 和 `AutoModel`。
 - 向量取自 `outputs.last_hidden_state[:, 0]`。
@@ -169,7 +157,7 @@ Docker 行为：
 
 ## 分词与稀疏检索
 
-分词实现在 `backend/app/vector_store.py` 中。
+分词实现在 `research_agent/rag/vector_store/store.py` 中。
 
 中文友好分词：
 
@@ -201,7 +189,7 @@ Docker 行为：
 
 实现细节：
 
-- 实现在 `backend/app/vector_store.py` 的 `BgeReranker` 中。
+- 实现在 `research_agent/rag/vector_store/store.py` 的 `BgeReranker` 中。
 - 使用 Hugging Face `AutoTokenizer` 和 `AutoModelForSequenceClassification`。
 - 对 query-passage pair 进行打分，输入形式为 `[query, passage]`。
 - 使用 raw logits 作为 rerank score。
@@ -232,7 +220,7 @@ Docker 行为：
 
 ## Query Rewrite
 
-Query Rewrite 是确定性的，实现在 `backend/app/services.py` 中。它主要服务于旧本地 RAG 兼容路径、`local_rag_search` Agent 工具和需要项目资产检索的内部逻辑；默认 `plan_react_mcp` 主路径优先使用 MCP observation 作为外部工具证据。
+Query Rewrite 是确定性的，实现在 `research_agent/rag/query_rewrite.py` 中。它服务于 `local_rag_search` Agent 工具和需要项目资产检索的内部逻辑。
 
 默认 Query Rewrite 配置：
 
@@ -288,7 +276,7 @@ Replan 行为：
 
 ## 记忆系统
 
-记忆系统实现在 `backend/app/memory_manager.py` 和 `backend/app/semantic_store.py` 中。
+记忆系统实现在 `research_agent/memory/manager.py` 和 `research_agent/memory/semantic_store.py` 中。
 
 默认记忆限制：
 
@@ -348,7 +336,7 @@ Semantic memory 检索复用核心检索栈：
 
 ## 实时工具与 Agent 工具
 
-实时工具路由实现在 `backend/app/live_tools.py` 中，并由 `choose_live_tool` 包装调用。
+实时工具实现在 `research_agent/retrievers/live_tools.py` 中，由 Agent 工具 handler 直接调用 `execute_live_tool`。
 
 实时工具：
 
@@ -356,7 +344,6 @@ Semantic memory 检索复用核心检索栈：
 |---|---|---|
 | `weather_lookup` | Open-Meteo forecast API | 天气、气温、降雨、风速、出行/活动适宜性判断。 |
 | `public_web_search` | DuckDuckGo Instant Answer API | 公开事实、官网/公开资料、最新/通用网络信息查询。 |
-| `local_project_rag` | 内部路由 | 不调用 live tools，继续走项目 RAG。 |
 
 Agent 工具注册表：
 
@@ -376,15 +363,23 @@ Agent 工具注册表：
 
 | 路径 | 作用 |
 |---|---|
-| `backend/app/config.py` | 基于环境变量的运行时配置。 |
+| `research_agent/config/settings.py` | 基于环境变量的运行时配置。 |
 | `.env.example` | 本地配置模板。 |
 | `backend/app/main.py` | FastAPI 路由和流式接口。 |
-| `backend/app/services.py` | 默认 Plan-ReAct MCP 编排、旧本地 RAG/Plan-and-Solve 兼容路径、Query Rewrite、答案综合、Agent loop。 |
-| `backend/app/mcp_client.py` | 手写 MCP JSON-RPC client、stdio transport、Streamable HTTP transport 骨架、GitHub MCP server 配置。 |
-| `backend/app/vector_store.py` | 分词、BM25、embedding、Qdrant chunk search、reranking。 |
-| `backend/app/semantic_store.py` | Semantic memory 向量索引和检索。 |
-| `backend/app/memory_manager.py` | Working、episodic、semantic memory 的沉淀和召回。 |
-| `backend/app/live_tools.py` | 天气和公开网络工具路由/执行。 |
-| `backend/app/asset_ingest.py` | 文本、Markdown 和 PDF 解析。 |
-| `backend/app/models.py` | Pydantic 请求/响应 schema。 |
+| `research_agent/actions/research.py` | 统一的 Agent 非流式/流式入口。 |
+| `research_agent/agent/loop.py` | text-JSON Plan-Act-Observe Agent 循环。 |
+| `research_agent/agent/loop_native.py` | 原生 tool calling Agent 循环。 |
+| `research_agent/agent/planner.py` | Agent 计划、下一步决策和离线规则回退。 |
+| `research_agent/tools/` | 工具 manifest、handler 和类型化 runtime tool。 |
+| `research_agent/tools/local_rag_search/tool.py` | 作为 Agent 工具暴露的本地 RAG 检索。 |
+| `research_agent/rag/query_rewrite.py` | 确定性 Query Rewrite 和查询权重。 |
+| `research_agent/rag/retrieval.py` | 混合检索、RRF 融合和证据整形。 |
+| `research_agent/rag/vector_store/store.py` | 分词、BM25、embedding、Qdrant chunk search、reranking。 |
+| `research_agent/rag/ingestion/asset_ingest.py` | 文本、Markdown 和 PDF 解析。 |
+| `research_agent/memory/manager.py` | Working、episodic、semantic memory 的沉淀和召回。 |
+| `research_agent/memory/semantic_store.py` | Semantic memory 向量索引和检索。 |
+| `research_agent/retrievers/live_tools.py` | 天气和公开网络工具执行。 |
+| `research_agent/context/models.py` | Pydantic 请求/响应 schema。 |
+| `research_agent/context/db_models.py` | SQLAlchemy 持久化模型。 |
+| `research_agent/mcp/client.py` | 手写 MCP JSON-RPC client、stdio transport、Streamable HTTP transport 骨架。 |
 | `specs/workflows/research-copilot.yaml` | 研究管线的 workflow-level contract。 |

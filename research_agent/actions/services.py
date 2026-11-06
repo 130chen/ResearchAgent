@@ -1,4 +1,4 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
 import ast
 from io import BytesIO
@@ -10,6 +10,7 @@ import uuid
 from dataclasses import dataclass
 from datetime import datetime, timezone
 import json
+from pathlib import Path
 from time import perf_counter
 from typing import Any, Callable, Iterator
 
@@ -17,11 +18,10 @@ import httpx
 from sqlalchemy import desc, select
 from sqlalchemy.orm import Session
 
-from research_agent.document.asset_ingest import parse_uploaded_asset
+from research_agent.rag.ingestion.asset_ingest import parse_uploaded_asset
 from research_agent.config import settings
 from research_agent.context.db import SessionLocal
 from research_agent.context.db_models import Asset, ChatSession, Project, ResearchRun, Todo, WorkingMemoryItem
-from research_agent.document.processing import ChunkRecord, build_asset_chunks
 from research_agent.retrievers.live_tools import LiveToolResult, LiveToolRoute, execute_live_tool, select_live_tool
 from research_agent.memory.manager import (
     build_memory_context_bundle,
@@ -33,7 +33,6 @@ from research_agent.mcp.client import MCPClient, MCPError, create_github_mcp_cli
 from research_agent.context.models import (
     AnswerQualityReport,
     AnswerResponse,
-    AnswerWithCitationsRequest,
     AssetCreate,
     AssetResponse,
     AssetUpdate,
@@ -75,7 +74,6 @@ from research_agent.agent.tools import (
     agent_tool_catalog,
     agent_tool_catalog_payload,
     agent_tool_registry,
-    execute_agent_tool,
     list_agent_tools_payload,
     research_skill_registry,
     skill_tool_registry_payload,
@@ -95,47 +93,61 @@ from research_agent.agent.planner import (
     wants_todo_list,
 )
 from research_agent.memory.semantic_store import get_semantic_memory_store
-from research_agent.vector_store import get_vector_store, tokenize
+from research_agent.rag.answering import (
+    agent_should_use_direct_llm_fallback,
+    answer_quality_level,
+    assess_answer_quality,
+    attach_answer_quality,
+    citations_from_evidence,
+    clamp_quality_score,
+    contains_restrictive_fallback_text,
+    direct_llm_answer,
+    evidence_brief_text,
+    fallback_agent_synthesize_answer,
+    llm_agent_synthesize_answer,
+    llm_available,
+    llm_headers,
+    synthesize_agent_answer,
+    try_direct_llm_answer,
+)
+from research_agent.rag.ingestion import build_chunks, chunk_payloads, sync_asset_chunks
+from research_agent.rag.pipeline import mark_tasks_completed, plan_text
+from research_agent.rag.query_rewrite import (
+    add_query_rewrite_variant,
+    build_query_rewrite,
+    concept_overview_search_query,
+    focused_memory_observation_text,
+    has_any_term,
+    hyde_document_query,
+    infer_query_rewrite_intent,
+    is_concept_overview_query,
+    is_lookup_query,
+    is_memory_intent_query,
+    lexical_keyword_query,
+    memory_line_score,
+    memory_query_terms,
+    normalize_standalone_query,
+    planned_search_queries,
+    query_rewrite_search_queries,
+    query_rewrite_weight_map,
+    quoted_title,
+    semantic_communication_expansion,
+    step_back_query,
+)
+from research_agent.rag.retrieval import (
+    centered_context,
+    evidence_labels,
+    expand_child_hit_context,
+    hybrid_retrieve,
+    merge_retrieval_hits,
+    retrieval_strength,
+    should_replan,
+)
+from research_agent.rag.text import compact_text, dedupe_preserve_order, utc_now
+from research_agent.rag.vector_store import get_vector_store, tokenize
 
 
 HEADING_RE = re.compile(r"^(#{1,6})\s+(.*)$")
-TITLE_QUERY_RE = re.compile(r"[《“\"]([^》”\"]+)[》”\"]")
-LOOKUP_TERMS = ("谁", "作者", "第一作者", "通讯作者", "年份", "哪一年", "单位", "机构", "在哪里")
-MEMORY_INTENT_TERMS = ("刚才", "之前", "前面", "上面", "记忆", "记住", "历史", "对话", "上一轮", "上次")
-CONCEPT_OVERVIEW_TERMS = (
-    "讲一讲",
-    "讲讲",
-    "介绍一下",
-    "介绍",
-    "概述",
-    "解释一下",
-    "解释",
-    "说说",
-    "科普",
-    "是什么",
-    "定义",
-    "原理",
-)
-MEMORY_STOP_TERMS = {
-    "请",
-    "帮",
-    "我",
-    "一下",
-    "讲",
-    "讲讲",
-    "一讲",
-    "介绍",
-    "概述",
-    "解释",
-    "说说",
-    "科普",
-    "什么",
-    "是什么",
-    "这个",
-    "那个",
-    "如何",
-    "怎么",
-}
 logger = logging.getLogger("uvicorn.error")
 
 
@@ -174,12 +186,8 @@ def make_id(prefix: str) -> str:
     return f"{prefix}-{uuid.uuid4().hex[:12]}"
 
 
-def utc_now() -> datetime:
-    return datetime.now(timezone.utc)
 
 
-def compact_text(text: str, limit: int = 80) -> str:
-    return " ".join(text.split())[:limit].strip() or "未命名"
 
 
 def slugify(text: str) -> str:
@@ -402,50 +410,10 @@ def list_assets(db: Session) -> list[AssetResponse]:
     return [asset_to_response(asset) for asset in assets]
 
 
-def build_chunks(assets: list[Asset], asset_ids: list[str]) -> list[ChunkRecord]:
-    allowed = {asset_id for asset_id in asset_ids if asset_id}
-    selected_assets = [asset for asset in assets if not allowed or asset.id in allowed]
-    chunks: list[ChunkRecord] = []
-    for asset in selected_assets:
-        #对每个asset调用build_asset_chunks进行分块
-        chunks.extend(build_asset_chunks(asset))
-    return chunks
 
 
-def chunk_payloads(assets: list[Asset], asset_ids: list[str]) -> list[dict[str, str]]:
-    return [
-        {
-            "asset_id": chunk.asset_id,
-            "chunk_id": chunk.chunk_id,
-            "title": chunk.title,
-            "asset_type": chunk.asset_type,
-            "content": chunk.content,
-            "source_path": chunk.source_path,
-            "chunk_level": chunk.chunk_level,
-            "parent_id": chunk.parent_id,
-            "section_path": chunk.section_path,
-            "page_start": str(chunk.page_start),
-            "page_end": str(chunk.page_end),
-            "token_count": str(chunk.token_count),
-        }
-        for chunk in build_chunks(assets, asset_ids)
-    ]
 
 
-def sync_asset_chunks(assets: list[Asset], asset_ids: list[str]) -> int:
-    payloads = chunk_payloads(assets, asset_ids)
-    if payloads:
-        started_at = perf_counter()
-        get_vector_store().upsert_chunks(payloads)
-        logger.info(
-            "asset_chunk_sync_completed asset_ids=%s chunk_count=%s elapsed_ms=%.1f",
-            ",".join(asset_ids),
-            len(payloads),
-            (perf_counter() - started_at) * 1000,
-        )
-    else:
-        logger.info("asset_chunk_sync_skipped asset_ids=%s chunk_count=0", ",".join(asset_ids))
-    return len(payloads)
 
 
 def create_asset(db: Session, payload: AssetCreate) -> AssetResponse:
@@ -593,21 +561,153 @@ class MinioChunkStorage:
             response.release_conn()
 
 
-_upload_progress_store: RedisUploadProgressStore | None = None
-_chunk_storage: MinioChunkStorage | None = None
+class LocalUploadProgressStore:
+    """Filesystem-backed upload progress store (no Redis required)."""
+
+    def __init__(self) -> None:
+        self.root = Path(settings.resumable_upload_local_dir).expanduser().resolve()
+        self.root.mkdir(parents=True, exist_ok=True)
+
+    def _upload_dir(self, upload_id: str) -> Path:
+        return self.root / upload_id
+
+    def _meta_path(self, upload_id: str) -> Path:
+        return self._upload_dir(upload_id) / "meta.json"
+
+    def _chunks_path(self, upload_id: str) -> Path:
+        return self._upload_dir(upload_id) / "chunks.json"
+
+    def save_meta(self, upload_id: str, meta: dict[str, object]) -> None:
+        upload_dir = self._upload_dir(upload_id)
+        upload_dir.mkdir(parents=True, exist_ok=True)
+        current = self.get_meta(upload_id)
+        current.update({key: str(value) for key, value in meta.items() if value is not None})
+        self._meta_path(upload_id).write_text(
+            json.dumps(current, ensure_ascii=False, indent=2), encoding="utf-8"
+        )
+
+    def get_meta(self, upload_id: str) -> dict[str, str]:
+        path = self._meta_path(upload_id)
+        if not path.is_file():
+            return {}
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            return {}
+        if not isinstance(data, dict):
+            return {}
+        return {str(key): str(value) for key, value in data.items()}
+
+    def _uploaded_indexes(self, upload_id: str) -> list[int]:
+        path = self._chunks_path(upload_id)
+        if not path.is_file():
+            return []
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            return []
+        if not isinstance(data, list):
+            return []
+        return sorted({int(item) for item in data if isinstance(item, int) or str(item).isdigit()})
+
+    def mark_chunk_uploaded(self, upload_id: str, chunk_index: int) -> None:
+        indexes = set(self._uploaded_indexes(upload_id))
+        indexes.add(int(chunk_index))
+        upload_dir = self._upload_dir(upload_id)
+        upload_dir.mkdir(parents=True, exist_ok=True)
+        self._chunks_path(upload_id).write_text(json.dumps(sorted(indexes)), encoding="utf-8")
+
+    def uploaded_chunks(self, upload_id: str, total_chunks: int) -> list[int]:
+        return [index for index in self._uploaded_indexes(upload_id) if 0 <= index < total_chunks]
 
 
-def get_upload_progress_store() -> RedisUploadProgressStore:
+class LocalChunkStorage:
+    """Filesystem-backed chunk storage (no MinIO required)."""
+
+    def __init__(self) -> None:
+        self.root = Path(settings.resumable_upload_local_dir).expanduser().resolve()
+        self.root.mkdir(parents=True, exist_ok=True)
+
+    def _path(self, object_key: str) -> Path:
+        return self.root / object_key
+
+    def chunk_object_key(self, upload_id: str, chunk_index: int) -> str:
+        return f"{upload_id}/chunks/{chunk_index:08d}.part"
+
+    def final_object_key(self, upload_id: str, filename: str) -> str:
+        return f"{upload_id}/final/{safe_object_name(filename)}"
+
+    def put_chunk(self, upload_id: str, chunk_index: int, data: bytes, content_type: str) -> str:
+        del content_type
+        object_key = self.chunk_object_key(upload_id, chunk_index)
+        path = self._path(object_key)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+        return object_key
+
+    def compose_chunks(self, upload_id: str, total_chunks: int, final_object_key: str) -> str:
+        if total_chunks <= 0:
+            raise ValueError("total_chunks must be positive")
+        target = self._path(final_object_key)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        temp = target.with_name(target.name + ".tmp")
+        with temp.open("wb") as output:
+            for chunk_index in range(total_chunks):
+                part = self._path(self.chunk_object_key(upload_id, chunk_index))
+                with part.open("rb") as source:
+                    while True:
+                        block = source.read(1024 * 1024)
+                        if not block:
+                            break
+                        output.write(block)
+        temp.replace(target)
+        return final_object_key
+
+    def read_object(self, object_key: str) -> bytes:
+        return self._path(object_key).read_bytes()
+
+
+_upload_progress_store: RedisUploadProgressStore | LocalUploadProgressStore | None = None
+_chunk_storage: MinioChunkStorage | LocalChunkStorage | None = None
+
+
+def upload_storage_backend() -> str:
+    """Return ``local`` or ``redis_minio``.
+
+    ``auto`` (the default) falls back to the filesystem when the optional
+    ``redis``/``minio`` packages are not installed, which keeps local
+    development working without running those services.
+    """
+    configured = settings.resumable_upload_backend.strip().lower()
+    if configured in {"local", "filesystem", "fs"}:
+        return "local"
+    if configured in {"redis", "minio", "redis_minio", "remote"}:
+        return "redis_minio"
+    try:
+        import minio  # noqa: F401
+        import redis  # noqa: F401
+    except ModuleNotFoundError:
+        return "local"
+    return "redis_minio"
+
+
+def get_upload_progress_store() -> RedisUploadProgressStore | LocalUploadProgressStore:
     global _upload_progress_store
     if _upload_progress_store is None:
-        _upload_progress_store = RedisUploadProgressStore()
+        backend = upload_storage_backend()
+        logger.info("resumable_upload_progress_store backend=%s", backend)
+        _upload_progress_store = (
+            LocalUploadProgressStore() if backend == "local" else RedisUploadProgressStore()
+        )
     return _upload_progress_store
 
 
-def get_chunk_storage() -> MinioChunkStorage:
+def get_chunk_storage() -> MinioChunkStorage | LocalChunkStorage:
     global _chunk_storage
     if _chunk_storage is None:
-        _chunk_storage = MinioChunkStorage()
+        backend = upload_storage_backend()
+        logger.info("resumable_upload_chunk_storage backend=%s", backend)
+        _chunk_storage = LocalChunkStorage() if backend == "local" else MinioChunkStorage()
     return _chunk_storage
 
 
@@ -641,7 +741,7 @@ def resumable_upload_status(
     db: Session,
     upload_id: str,
     *,
-    store: RedisUploadProgressStore | None = None,
+    store: RedisUploadProgressStore | LocalUploadProgressStore | None = None,
 ) -> ResumableUploadStatusResponse:
     progress_store = store or get_upload_progress_store()
     meta = progress_store.get_meta(upload_id)
@@ -898,570 +998,64 @@ def asset_scope_summary(assets: list[Asset], limit: int = 8) -> str:
     )
 
 
-def dedupe_preserve_order(values: list[str]) -> list[str]:
-    seen: set[str] = set()
-    ordered: list[str] = []
-    for value in values:
-        normalized = " ".join(value.split()).strip()
-        if not normalized or normalized in seen:
-            continue
-        seen.add(normalized)
-        ordered.append(normalized)
-    return ordered
 
 
-def quoted_title(text: str) -> str:
-    match = TITLE_QUERY_RE.search(text)
-    return match.group(1).strip() if match else ""
 
 
-def is_lookup_query(text: str) -> bool:
-    return any(term in text for term in LOOKUP_TERMS)
 
 
-def has_any_term(text: str, terms: tuple[str, ...]) -> bool:
-    return any(term in text for term in terms)
 
 
-def is_memory_intent_query(text: str) -> bool:
-    return has_any_term(text, MEMORY_INTENT_TERMS)
 
 
-def is_concept_overview_query(text: str) -> bool:
-    return has_any_term(text, CONCEPT_OVERVIEW_TERMS) and not is_lookup_query(text)
 
 
-def concept_overview_search_query(query: str) -> str:
-    subject = quoted_title(query) or query
-    subject = re.sub(r"^(请|帮我|帮忙|麻烦)?\s*", "", subject).strip()
-    for term in CONCEPT_OVERVIEW_TERMS:
-        subject = subject.replace(term, " ")
-    subject = compact_text(re.sub(r"\s+", " ", subject), 80).strip(" ，。！？?、")
-    return f"{subject or query} 定义 原理 应用".strip()
 
 
-def memory_query_terms(query: str) -> list[str]:
-    candidates = list(tokenize(query)) + list(tokenize(concept_overview_search_query(query)))
-    for piece in re.findall(r"[\u4e00-\u9fff]{2,}|[A-Za-z0-9_./+-]{2,}", query):
-        cleaned = piece
-        for term in CONCEPT_OVERVIEW_TERMS:
-            cleaned = cleaned.replace(term, "")
-        if cleaned:
-            candidates.append(cleaned)
-            if re.fullmatch(r"[\u4e00-\u9fff]+", cleaned):
-                for size in (2, 3, 4):
-                    candidates.extend(cleaned[index : index + size] for index in range(0, max(len(cleaned) - size + 1, 0)))
-    terms: list[str] = []
-    for term in candidates:
-        normalized = term.strip().lower()
-        if len(normalized) < 2 or normalized in MEMORY_STOP_TERMS:
-            continue
-        if normalized not in terms:
-            terms.append(normalized)
-    return terms[:24]
 
 
-def memory_line_score(query: str, line: str) -> float:
-    terms = memory_query_terms(query)
-    if not terms:
-        return 0.0
-    lowered = line.lower()
-    line_tokens = set(tokenize(line))
-    score = 0.0
-    for term in terms:
-        if term in lowered:
-            score += 1.0
-        elif term in line_tokens:
-            score += 0.7
-    return score
 
 
-def focused_memory_observation_text(bundle, query: str, *, limit: int = 6) -> tuple[str, int]:
-    sections = [
-        ("Working Memory", bundle.working_lines),
-        ("Episodic Memory", bundle.episodic_lines),
-        ("Semantic Memory", bundle.semantic_lines),
-    ]
-    scored: list[tuple[float, int, str, str]] = []
-    order = 0
-    for section, lines in sections:
-        for line in lines:
-            order += 1
-            score = memory_line_score(query, line)
-            if score > 0:
-                scored.append((score, order, section, line))
-    if not scored and is_memory_intent_query(query):
-        for section, lines in sections:
-            for line in lines:
-                order += 1
-                if line.strip():
-                    scored.append((0.1, order, section, line))
-                if len(scored) >= limit:
-                    break
-            if len(scored) >= limit:
-                break
-    if not scored:
-        return f"没有找到与“{compact_text(query, 80)}”直接相关的项目记忆。", 0
-    selected = sorted(scored, key=lambda item: (-item[0], item[1]))[:limit]
-    grouped: dict[str, list[str]] = {}
-    for _, _, section, line in selected:
-        grouped.setdefault(section, []).append(line)
-    lines: list[str] = []
-    for section, _ in sections:
-        if section not in grouped:
-            continue
-        lines.append(f"### Relevant {section}")
-        lines.extend(grouped[section])
-    return "\n".join(lines), len(selected)
 
 
-def planned_search_queries(
-    query: str,
-    subject: str,
-    *,
-    todo_description: str = "",
-    broaden: bool = False,
-) -> list[str]:
-    focus = quoted_title(query) or compact_text(subject, 96)
-    normalized_query = compact_text(re.sub(r"[《》“”\"'，。！？?、]", " ", query), 96)
-    suffixes = ["作者", "标题页", "摘要"] if is_lookup_query(query) else ["关键概念", "结论 依据", "摘要"]
-    if broaden:
-        suffixes = dedupe_preserve_order(suffixes + ["第一页", "全文", "介绍"])
-    return dedupe_preserve_order(
-        [
-            query,
-            focus,
-            normalized_query,
-            *(f"{focus} {suffix}" for suffix in suffixes),
-            todo_description,
-        ]
-    )
 
 
-def infer_query_rewrite_intent(query: str) -> str:
-    lowered = query.lower()
-    if is_lookup_query(query):
-        return "lookup"
-    if any(term in query for term in ("两类", "分类", "分别", "分为哪")) or any(term in lowered for term in ("types of", "categories")):
-        return "taxonomy"
-    if any(term in query for term in ("低信噪比", "低 SNR", "鲁棒", "优势", "稳", "噪声", "信道变化")) or any(
-        term in lowered for term in ("snr", "noisy channel", "robust")
-    ):
-        return "robustness"
-    if any(term in query for term in ("省带宽", "少传", "少发", "冗余比特", "压缩", "开销", "省流", "保持意思", "保持理解")):
-        return "compression"
-    if any(term in query for term in ("对比", "比较", "区别", "差异", "取舍")):
-        return "comparison"
-    if any(term in query for term in ("趋势", "未来", "发展", "挑战", "机会", "方向")):
-        return "trend"
-    if any(term in query for term in ("架构", "系统", "模块", "流程", "pipeline", "链路")):
-        return "architecture"
-    if any(term in query for term in ("选型", "为什么选", "模型", "方法", "算法", "技术")):
-        return "technology_choice"
-    if any(term in query for term in ("评估", "指标", "benchmark", "实验", "效果")):
-        return "evaluation"
-    if any(term in lowered for term in ("security", "privacy")) or any(term in query for term in ("安全", "隐私", "可信", "攻击")):
-        return "safety"
-    if is_concept_overview_query(query):
-        return "concept_overview"
-    return "general"
 
 #把依赖上下文的问题改成独立问题
-def normalize_standalone_query(query: str, subject: str) -> str:
-    focus = quoted_title(query) or compact_text(subject, 120)
-    normalized = re.sub(r"[《》“”\"'，。！？?、]", " ", query)
-    normalized = compact_text(re.sub(r"\s+", " ", normalized), 160)
-    if any(term in query for term in ("它", "这个", "该方法", "这篇", "上述", "前面")) and focus and focus not in normalized:
-        return compact_text(f"{focus} {normalized}", 180)
-    if focus and len(normalized) < 18 and focus not in normalized:
-        return compact_text(f"{focus} {normalized}", 180)
-    return normalized or query
 
 #给某些领域问题补充同义词、相关表达、技术词
-def semantic_communication_expansion(text: str, intent: str) -> list[str]:
-    lowered = text.lower()
-    semantic_related = (
-        "语义" in text
-        or "semantic" in lowered
-        or "deepsc" in lowered
-        or "r-deepsc" in lowered
-        or "switchac" in lowered
-        or "dib" in lowered
-        or "ddib" in lowered
-        or "snr" in lowered
-        or "sentence similarity" in lowered
-        or "superimposed pilot" in lowered
-        or "selective retransmission" in lowered
-        or "6g" in lowered
-        or "通信" in text
-        or "车联网" in text
-        or "高速" in text
-        or "比特" in text
-        or "少传" in text
-        or "理解" in text
-        or "信噪比" in text
-        or "任务导向" in text
-    )
-    if not semantic_related:
-        return []
-    priority_terms: list[str] = []
-    if "r-deepsc" in lowered or "semantic noise" in lowered or "语义噪声" in text:
-        priority_terms.extend(["R-DeepSC", "literal semantic noise", "adversarial semantic noise"])
-        if intent != "taxonomy":
-            priority_terms.extend(["calibrated self-attention", "adversarial training"])
-    if (
-        ("deepsc" in lowered and "r-deepsc" not in lowered)
-        or "sentence similarity" in lowered
-        or "低信噪比" in text
-        or "句子意思" in text
-    ):
-        priority_terms.extend(["DeepSC", "sentence similarity", "Transformer", "低SNR", "语义相似度", "句子语义"])
-    if "deepsc-st" in lowered or "语音" in text:
-        priority_terms.extend(["DeepSC-ST", "语音识别", "语音合成", "语义特征", "文本恢复", "音频恢复"])
-    if "任务导向" in text or "task-oriented" in lowered or "边缘" in text or "dib" in lowered or "ddib" in lowered:
-        priority_terms.extend(["任务导向语义通信", "边缘推理", "information bottleneck", "DIB", "DDIB", "rate-relevance tradeoff"])
-    if "selective retransmission" in lowered or "重传" in text:
-        priority_terms.extend(["selective retransmission", "选择性重传", "多设备语义通信", "错误语义片段", "边缘推理"])
-    if "superimposed pilot" in lowered or "pilot" in lowered or "导频" in text:
-        priority_terms.extend(["superimposed pilot", "叠加导频", "高速移动", "信道估计", "多普勒频移"])
-    if "switchac" in lowered or "文本和音频" in text or "动态信道" in text:
-        priority_terms.extend(["SwitchAC-SIP", "动态信道", "文本语义", "音频语义", "带宽动态分配"])
-    if any(term in text for term in ("压缩", "省流", "频谱", "带宽", "开销", "少传", "理解", "比特")):
-        priority_terms.extend(["语义压缩", "冗余比特", "恢复意义", "语义相似度", "传输开销", "频谱效率"])
-    terms = [
-        "语义通信",
-        "语义编码",
-        "语义解码",
-        "任务导向",
-        "知识库",
-        "信道状态",
-    ]
-    if intent == "architecture":
-        terms.extend(["端到端架构", "语义编码器", "语义解码器", "信道编码", "反馈闭环", "边缘部署"])
-    elif intent == "technology_choice":
-        terms.extend(["Transformer", "知识图谱", "多模态模型", "端侧推理", "轻量化模型", "鲁棒训练"])
-    elif intent == "trend":
-        terms.extend(["6G", "多模态语义通信", "边缘智能", "标准化", "安全隐私", "语义原生网络"])
-    elif intent == "evaluation":
-        terms.extend(["语义相似度", "任务成功率", "频谱效率", "压缩率", "QoE", "鲁棒性"])
-    elif intent == "safety":
-        terms.extend(["隐私保护", "对抗攻击", "可信语义", "鲁棒性", "安全编码"])
-    elif intent == "comparison":
-        terms.extend(["比特传输", "香农通信", "语义层", "任务成功率", "端到端优化"])
-    if any(term in text for term in ("高速", "车联网", "移动", "高铁", "无人机")):
-        terms.extend(["高速移动", "多普勒频移", "快速衰落", "信道时变", "低时延", "鲁棒性"])
-    if any(term in text for term in ("多模态", "图像", "语音", "文本", "视频")):
-        terms.extend(["跨模态对齐", "图像语义", "语音语义", "文本语义", "多模态融合"])
-    if any(term in text for term in ("压缩", "省流", "频谱", "带宽", "开销")):
-        terms.extend(["语义压缩", "冗余比特", "传输开销", "频谱效率", "低比特率"])
-    if (
-        ("deepsc" in lowered and "r-deepsc" not in lowered)
-        or "sentence similarity" in lowered
-        or "低信噪比" in text
-        or "句子意思" in text
-    ):
-        terms.extend(["DeepSC", "sentence similarity", "Transformer", "低SNR", "语义相似度", "句子语义"])
-    if "r-deepsc" in lowered or "semantic noise" in lowered or "语义噪声" in text:
-        terms.extend(["R-DeepSC", "literal semantic noise", "adversarial semantic noise"])
-        if intent != "taxonomy":
-            terms.extend(["calibrated self-attention", "adversarial training"])
-    if "deepsc-st" in lowered or "语音" in text:
-        terms.extend(["DeepSC-ST", "语音识别", "语音合成", "语义特征", "文本恢复", "音频恢复"])
-    if "任务导向" in text or "task-oriented" in lowered or "边缘" in text or "dib" in lowered or "ddib" in lowered:
-        terms.extend(["任务导向语义通信", "边缘推理", "information bottleneck", "DIB", "DDIB", "rate-relevance tradeoff"])
-    if "selective retransmission" in lowered or "重传" in text:
-        terms.extend(["selective retransmission", "选择性重传", "多设备语义通信", "错误语义片段", "边缘推理"])
-    if "superimposed pilot" in lowered or "pilot" in lowered or "导频" in text:
-        terms.extend(["superimposed pilot", "叠加导频", "高速移动", "信道估计", "多普勒频移"])
-    if "switchac" in lowered or "文本和音频" in text or "动态信道" in text:
-        terms.extend(["SwitchAC-SIP", "动态信道", "文本语义", "音频语义", "带宽动态分配"])
-    return dedupe_preserve_order(priority_terms + terms)
 
 #把具体问题抽象成更上层的问题，避免只搜到特别局部的词，帮助找更概括性的背景材料
-def step_back_query(query: str, subject: str, intent: str) -> str:
-    focus = quoted_title(query) or compact_text(subject, 100) or compact_text(query, 100)
-    if intent == "lookup":
-        return compact_text(f"{focus} 标题页 作者 年份 机构 元数据", 180)
-    if intent == "taxonomy":
-        return compact_text(f"{focus} 有哪些类型 分类 定义 区别 代表机制", 180)
-    if intent == "robustness":
-        return compact_text(f"{focus} 如何在低SNR noisy channel 快速变化信道下保持语义相似度和任务鲁棒性", 180)
-    if intent == "compression":
-        return compact_text(f"{focus} 如何减少冗余比特 传输开销和带宽占用 同时保持恢复意义和任务准确率", 180)
-    if intent == "architecture":
-        return compact_text(f"{focus} 系统架构由哪些模块组成 如何形成端到端语义传输闭环", 180)
-    if intent == "technology_choice":
-        return compact_text(f"{focus} 技术选型需要在模型能力 鲁棒性 延迟 成本 可部署性之间如何取舍", 180)
-    if intent == "trend":
-        return compact_text(f"{focus} 面向未来6G和智能网络的发展趋势 挑战 标准化 应用方向", 180)
-    if intent == "evaluation":
-        return compact_text(f"{focus} 应如何评价语义保持 任务效果 通信效率 鲁棒性和用户体验", 180)
-    if intent == "comparison":
-        return compact_text(f"{focus} 与传统比特通信相比 在目标 表征 评价指标和系统优化上有什么差异", 180)
-    if intent == "safety":
-        return compact_text(f"{focus} 在隐私 安全 可信 对抗鲁棒性方面需要解决哪些核心问题", 180)
-    return compact_text(f"{focus} 背后的核心概念 原理 适用场景和局限是什么", 180)
 
 #先生成一个“假想答案/假想文档”,再用这个假想文档去检索
-def hyde_document_query(query: str, subject: str, intent: str) -> str:
-    focus = quoted_title(query) or compact_text(subject, 100) or compact_text(query, 100)
-    lowered = f"{query} {subject}".lower()
-    expansions = " ".join(semantic_communication_expansion(f"{query} {subject}", intent)[:10])
-    if intent == "lookup":
-        return compact_text(f"{focus} 的标题页通常包含作者、机构、年份、摘要和关键词，可用于定位精确事实。", 240)
-    if intent == "taxonomy":
-        return compact_text(f"{focus} 的回答应定位分类定义、类别差异、代表机制和适用条件，而不是泛化到无关趋势。", 240)
-    if intent == "robustness":
-        if "r-deepsc" in lowered or "semantic noise" in lowered or "语义噪声" in query:
-            return compact_text(
-                f"{focus} 通过 calibrated self-attention、语义置信度校准和 adversarial training 抵抗 literal semantic noise 与 adversarial semantic noise，提升鲁棒性。",
-                260,
-            )
-        return compact_text(
-            f"{focus} 的关键是利用语义编码、上下文表示、低SNR鲁棒训练和信道感知机制，在 noisy channel 下优先保持句子语义和任务效果。",
-            260,
-        )
-    if intent == "compression":
-        return compact_text(
-            f"{focus} 通过语义压缩、冗余比特过滤、information bottleneck 和任务相关特征传输降低开销，同时让接收端恢复意义并保持推理准确率。",
-            260,
-        )
-    if intent == "architecture":
-        return compact_text(
-            f"{focus} 的架构通常包括语义编码器、语义解码器、知识库、信道编码、反馈闭环和任务评价模块。{expansions}",
-            260,
-        )
-    if intent == "technology_choice":
-        return compact_text(
-            f"{focus} 的技术选型需要比较 Transformer、知识图谱、多模态模型、轻量化端侧推理和鲁棒训练。{expansions}",
-            260,
-        )
-    if intent == "trend":
-        return compact_text(
-            f"{focus} 的未来趋势包括6G语义原生网络、多模态融合、边缘智能、标准化、安全隐私和可解释评估。{expansions}",
-            260,
-        )
-    if intent == "evaluation":
-        return compact_text(
-            f"{focus} 的评估需要同时关注语义相似度、任务成功率、频谱效率、压缩率、QoE、低时延和鲁棒性。{expansions}",
-            260,
-        )
-    if intent == "comparison":
-        return compact_text(
-            f"{focus} 强调传输含义和任务效果，区别于传统通信只优化比特级可靠性和吞吐量。{expansions}",
-            260,
-        )
-    return compact_text(f"{focus} 涉及定义、原理、系统挑战、应用场景、评价指标和未来方向。{expansions}", 260)
 
 #偏向关键词检索，提取更适合 BM25/jieba 的查询词
-def lexical_keyword_query(query: str, subject: str, intent: str) -> str:
-    tokens = tokenize(f"{subject} {query}")
-    expansions = semantic_communication_expansion(f"{query} {subject}", intent)
-    keywords = dedupe_preserve_order([*tokens, *expansions])
-    return compact_text(" ".join(keywords[:18]), 220)
 
 
-def add_query_rewrite_variant(
-    variants: list[QueryRewriteVariant],
-    seen: set[str],
-    *,
-    strategy: str,
-    query: str,
-    weight: float,
-    rationale: str,
-) -> None:
-    normalized = compact_text(re.sub(r"\s+", " ", query), 260)
-    if not normalized:
-        return
-    key = normalized.lower()
-    if key in seen:
-        return
-    seen.add(key)
-    variants.append(
-        QueryRewriteVariant(
-            strategy=strategy,
-            query=normalized,
-            weight=weight,
-            rationale=rationale,
-        )
-    )
 
 #基于用户原始问题生成多个查询版本
-def build_query_rewrite(
-    query: str,
-    subject: str,
-    *,
-    todo_description: str = "",
-    broaden: bool = False,
-) -> QueryRewriteResponse:
-    if not settings.query_rewrite_enabled:
-        variants = [
-            QueryRewriteVariant(strategy="baseline", query=item, weight=1.0, rationale="legacy planned search query")
-            for item in planned_search_queries(query, subject, todo_description=todo_description, broaden=broaden)[
-                : settings.query_rewrite_max_queries
-            ]
-        ]
-        return QueryRewriteResponse(
-            original_query=query,
-            standalone_query=query,
-            intent="baseline",
-            subject=subject,
-            variants=variants,
-            generated_by="legacy_planned_queries",
-        )
-
-    intent = infer_query_rewrite_intent(query)
-    standalone = normalize_standalone_query(query, subject)
-    variants: list[QueryRewriteVariant] = []
-    seen: set[str] = set()
-    for item in planned_search_queries(query, subject, todo_description=todo_description, broaden=broaden):
-        add_query_rewrite_variant(
-            variants,
-            seen,
-            strategy="baseline_expansion",
-            query=item,
-            weight=1.0,
-            rationale="retain legacy planned_search_queries for recall safety",
-        )
-    add_query_rewrite_variant(
-        variants,
-        seen,
-        strategy="standalone",
-        query=standalone,
-        weight=0.98,
-        rationale="resolve short follow-up or pronoun-heavy query into a standalone search query",
-    )
-    if settings.query_rewrite_step_back_enabled:
-        add_query_rewrite_variant(
-            variants,
-            seen,
-            strategy="step_back",
-            query=step_back_query(query, subject, intent),
-            weight=0.56,
-            rationale="retrieve higher-level principles and architecture context",
-        )
-    add_query_rewrite_variant(
-        variants,
-        seen,
-        strategy="lexical_domain_expansion",
-        query=lexical_keyword_query(query, subject, intent),
-        weight=0.68,
-        rationale="combine lexical keywords with domain expansion terms for sparse retrieval",
-    )
-    if settings.query_rewrite_hyde_enabled and intent not in {"lookup", "taxonomy"}:
-        add_query_rewrite_variant(
-            variants,
-            seen,
-            strategy="hyde",
-            query=hyde_document_query(query, subject, intent),
-            weight=0.54,
-            rationale="HyDE-style hypothetical answer document for dense retrieval",
-        )
-    ordered = sorted(enumerate(variants), key=lambda item: (-item[1].weight, item[0]))
-    selected = [variant for _, variant in ordered[: max(settings.query_rewrite_max_queries, 1)]]
-    return QueryRewriteResponse(
-        original_query=query,
-        standalone_query=standalone,
-        intent=intent,
-        subject=subject,
-        variants=selected,
-        generated_by="deterministic_hybrid_rewrite",
-    )
 
 #把 QueryRewriteResponse 里的 variants 取出来，形成查询列表
-def query_rewrite_search_queries(rewrite: QueryRewriteResponse) -> list[str]:
-    return dedupe_preserve_order([variant.query for variant in rewrite.variants])[: max(settings.query_rewrite_max_queries, 1)]
 
 
-def query_rewrite_weight_map(rewrite: QueryRewriteResponse) -> dict[str, float]:
-    return {variant.query: variant.weight for variant in rewrite.variants}
 
 #多个 query 检出来的结果可能重复，它会根据：chunk_idscorequery variant 权重合并去重，形成最终 evidence candidates。
-def merge_retrieval_hits(hit_groups: list[tuple[str, list[dict[str, object]], float]], limit: int) -> list[dict[str, object]]:
-    merged: dict[str, dict[str, object]] = {}
-    for query_index, (query, hits, weight) in enumerate(hit_groups, start=1):
-        for rank, hit in enumerate(hits, start=1):
-            chunk_id = str(hit["chunk_id"])
-            boosted_score = (float(hit["score"]) * max(weight, 0.05)) + (0.02 / query_index) + (0.01 / rank)
-            current = merged.get(chunk_id)
-            if current is None or boosted_score > float(current["score"]):
-                merged[chunk_id] = {
-                    **hit,
-                    "score": boosted_score,
-                    "matched_query": query,
-                }
-    ranked = sorted(merged.values(), key=lambda item: float(item["score"]), reverse=True)
-    return ranked[:limit]
 
 
-def centered_context(parent_content: str, child_content: str, limit: int) -> str:
-    clean_parent = " ".join(parent_content.split())
-    clean_child = " ".join(child_content.split())
-    if len(clean_parent) <= limit:
-        return clean_parent
-    pivot = clean_parent.find(clean_child[: max(min(len(clean_child), 160), 40)])
-    if pivot < 0:
-        return clean_parent[:limit].strip()
-    start = max(pivot - (limit // 3), 0)
-    end = min(start + limit, len(clean_parent))
-    start = max(end - limit, 0)
-    prefix = "..." if start > 0 else ""
-    suffix = "..." if end < len(clean_parent) else ""
-    return f"{prefix}{clean_parent[start:end].strip()}{suffix}"
 
 
-def expand_child_hit_context(hit: dict[str, object], payload_by_id: dict[str, dict[str, str]]) -> dict[str, object]:
-    parent_id = str(hit.get("parent_id") or "")
-    parent = payload_by_id.get(parent_id)
-    if not parent:
-        return {**hit, "context_content": str(hit.get("content", ""))}
-    context = centered_context(
-        str(parent.get("content", "")),
-        str(hit.get("content", "")),
-        settings.asset_context_snippet_chars,
-    )
-    return {
-        **hit,
-        "context_content": context,
-        "parent_title": parent.get("title", hit.get("title", "")),
-        "parent_source_path": parent.get("source_path", hit.get("source_path", "")),
-    }
 
 
-def plan_text(tasks: list[ResearchTask]) -> str:
-    lines = []
-    for index, task in enumerate(tasks, start=1):
-        deps = f" | deps={','.join(task.depends_on)}" if task.depends_on else ""
-        output = f" | output={task.output_key}" if task.output_key else ""
-        lines.append(f"{index}. {task.title}: {task.goal}{deps}{output}")
-    return "\n".join(lines)
 
 
-def execution_trace_text(steps: list[PlanExecutionStep]) -> str:
-    return "\n".join(
-        f"{index}. [{step.action}] {step.title}: {step.summary}"
-        for index, step in enumerate(steps, start=1)
-    )
 
 
-def evidence_labels(retrieval: RetrieveResponse) -> list[str]:
-    return [item.label for item in retrieval.evidence_items]
 
 
-def retrieval_strength(retrieval: RetrieveResponse) -> float:
-    top_score = retrieval.evidence_items[0].score if retrieval.evidence_items else 0.0
-    return top_score + (0.05 * min(len(retrieval.evidence_items), settings.retrieval_limit))
 
 
-def should_replan(query: str, retrieval: RetrieveResponse) -> bool:
-    if not retrieval.evidence_items:
-        return True
-    threshold = 0.28 if is_lookup_query(query) else 0.18
-    return retrieval.evidence_items[0].score < threshold
 
 
-def mark_tasks_completed(tasks: list[ResearchTask]) -> list[ResearchTask]:
-    return [task.model_copy(update={"status": "completed"}) for task in tasks]
 
 
 def build_context(
@@ -1531,255 +1125,14 @@ def build_context(
     )
 
 
-def plan_tasks(request: TurnScopedRequest, *, todo: Todo | None = None) -> PlanTasksResponse:
-    subject = todo.description if todo and todo.description else (todo.title if todo else request.user_query)
-    query_rewrite = build_query_rewrite(
-        request.user_query,
-        subject,
-        todo_description=todo.description if todo else "",
-    )
-    search_queries = query_rewrite_search_queries(query_rewrite)
-    tasks = [
-        ResearchTask(
-            task_id="task-1",
-            title="Clarify objective",
-            goal=f"明确本轮问题的求解目标与答案类型：{subject}",
-            task_type="scope",
-            output_key="objective",
-        ),
-        ResearchTask(
-            task_id="task-2",
-            title="Collect evidence",
-            goal="根据目标生成检索查询，在全局知识库中收集候选证据。",
-            task_type="retrieve",
-            depends_on=["task-1"],
-            output_key="evidence",
-        ),
-        ResearchTask(
-            task_id="task-3",
-            title="Validate and align",
-            goal="把候选证据与工作记忆、情景记忆、语义记忆对齐，筛掉弱相关材料。",
-            task_type="reason",
-            depends_on=["task-2"],
-            output_key="aligned_evidence",
-        ),
-        ResearchTask(
-            task_id="task-4",
-            title="Synthesize answer",
-            goal="基于对齐后的证据生成带引用答案，并沉淀记忆。",
-            task_type="synthesize",
-            depends_on=["task-3"],
-            output_key="final_answer",
-        ),
-    ]
-    return PlanTasksResponse(
-        project_id=request.project_id,
-        session_id=request.session_id,
-        sequence_id=request.sequence_id,
-        planner_mode="two_stage",
-        plan_summary="Planner 先定义目标与证据需求，Solver 再按步骤检索、校验、综合并沉淀记忆。",
-        search_queries=search_queries,
-        query_rewrite=query_rewrite,
-        tasks=tasks,
-    )
 
 
 def resolve_assets(db: Session) -> list[Asset]:
     return db.scalars(select(Asset).order_by(desc(Asset.updated_at))).all()
 
 #拿这些 query 去检索
-def hybrid_retrieve(
-    request: TurnScopedRequest,
-    *,
-    assets: list[Asset],
-    search_queries: list[str],
-    query_weights: dict[str, float] | None = None,
-) -> RetrieveResponse:
-    payloads = chunk_payloads(assets, request.asset_ids)
-    weights = query_weights or {}
-    query_hits = [
-        (
-            search_query,
-            get_vector_store().search(
-                search_query,
-                settings.retrieval_limit,
-                request.asset_ids,
-                payloads,
-            ),
-            weights.get(search_query, 1.0),
-        )
-        for search_query in (search_queries or [request.user_query])
-    ]
-    ranked = merge_retrieval_hits(query_hits, settings.retrieval_limit)
-    payload_by_id = {str(chunk["chunk_id"]): chunk for chunk in payloads}
-    expanded = [expand_child_hit_context(chunk, payload_by_id) for chunk in ranked]
-    evidence_items = [
-        EvidenceItem(
-            asset_id=str(chunk["asset_id"]),
-            chunk_id=str(chunk["chunk_id"]),
-            label=f"C{index}",
-            title=str(chunk.get("parent_title") or chunk["title"]),
-            snippet=str(chunk.get("context_content") or chunk["content"]),
-            source_path=str(chunk.get("parent_source_path") or chunk["source_path"]),
-            score=round(float(chunk["score"]), 4),
-            tags=[
-                str(chunk["asset_type"]),
-                "plan",
-                "hybrid",
-                "child-reranked",
-                "parent-context",
-                compact_text(str(chunk["matched_query"]), 48),
-            ],
-        )
-        for index, chunk in enumerate(expanded, start=1)
-    ]
-    return RetrieveResponse(
-        project_id=request.project_id,
-        session_id=request.session_id,
-        sequence_id=request.sequence_id,
-        retrieval_mode=f"{settings.vector_store_provider}_plan_hybrid_rerank",
-        evidence_items=evidence_items,
-    )
 
 
-def execute_plan(
-    request: TurnScopedRequest,
-    *,
-    todo: Todo | None,
-    plan: PlanTasksResponse,
-    assets: list[Asset],
-    on_step: Callable[[PlanExecutionStep], None] | None = None,
-) -> tuple[PlanTasksResponse, RetrieveResponse]:
-    subject = todo.description if todo and todo.description else (todo.title if todo else request.user_query)
-    trace: list[PlanExecutionStep] = []
-
-    def append_step(step: PlanExecutionStep) -> None:
-        trace.append(step)
-        if on_step is not None:
-            on_step(step)
-
-    append_step(
-        PlanExecutionStep(
-            step_id="step-1",
-            task_id="task-1",
-            title="Scope objective",
-            action="scope",
-            summary=f"将本轮问题约束为：{compact_text(subject, 140)}",
-        )
-    )
-    append_step(
-        PlanExecutionStep(
-            step_id="step-2",
-            task_id="task-2",
-            title="Rewrite retrieval queries",
-            action="query_rewrite",
-            summary=(
-                f"生成 {len(plan.search_queries)} 条混合检索查询；"
-                f"intent={plan.query_rewrite.intent}; "
-                f"strategies={', '.join(dedupe_preserve_order([item.strategy for item in plan.query_rewrite.variants]))}。"
-            ),
-            search_queries=plan.search_queries,
-        )
-    )
-    retrieval = hybrid_retrieve(
-        request,
-        assets=assets,
-        search_queries=plan.search_queries,
-        query_weights=query_rewrite_weight_map(plan.query_rewrite),
-    )
-    append_step(
-        PlanExecutionStep(
-            step_id="step-3",
-            task_id="task-2",
-            title="Primary retrieval",
-            action="retrieve",
-            summary=f"首轮按 {len(plan.search_queries)} 条计划查询检索，得到 {len(retrieval.evidence_items)} 条候选证据。",
-            search_queries=plan.search_queries,
-            evidence_labels=evidence_labels(retrieval),
-        )
-    )
-
-    replan_count = 0
-    replan_reason = ""
-    final_queries = list(plan.search_queries)
-    final_retrieval = retrieval
-
-    if should_replan(request.user_query, retrieval):
-        replan_count = 1
-        replan_reason = "首轮证据覆盖不足，Solver 扩展到标题页/摘要/全文定位查询并再次检索。"
-        replan_rewrite = build_query_rewrite(
-            request.user_query,
-            subject,
-            todo_description=todo.description if todo else "",
-            broaden=True,
-        )
-        replan_queries = query_rewrite_search_queries(replan_rewrite)
-        append_step(
-            PlanExecutionStep(
-                step_id="step-4",
-                task_id="task-2",
-                title="Replan retrieval",
-                action="replan",
-                summary=(
-                    f"{replan_reason} 重写策略："
-                    f"{', '.join(dedupe_preserve_order([item.strategy for item in replan_rewrite.variants]))}。"
-                ),
-                search_queries=replan_queries,
-                evidence_labels=evidence_labels(retrieval),
-            )
-        )
-        retry_retrieval = hybrid_retrieve(
-            request,
-            assets=assets,
-            search_queries=replan_queries,
-            query_weights=query_rewrite_weight_map(replan_rewrite),
-        )
-        if retrieval_strength(retry_retrieval) >= retrieval_strength(retrieval):
-            final_retrieval = retry_retrieval
-            final_queries = replan_queries
-
-    final_labels = evidence_labels(final_retrieval)
-    append_step(
-        PlanExecutionStep(
-            step_id="step-5",
-            task_id="task-3",
-            title="Validate evidence",
-            action="reason",
-            summary=(
-                "用分层记忆和问题目标过滤证据，"
-                f"保留 {len(final_retrieval.evidence_items)} 条高相关材料。"
-            ),
-            evidence_labels=final_labels,
-        )
-    )
-    append_step(
-        PlanExecutionStep(
-            step_id="step-6",
-            task_id="task-4",
-            title="Synthesize answer",
-            action="synthesize",
-            summary=(
-                "基于最终证据生成答案。"
-                if final_labels
-                else "缺少直接证据，尝试启用直接模型兜底回答。"
-            ),
-            evidence_labels=final_labels[:3],
-        )
-    )
-    updated_plan = plan.model_copy(
-        update={
-            "tasks": mark_tasks_completed(plan.tasks),
-            "execution_trace": trace,
-            "solver_summary": (
-                f"Solver 完成 {len(trace)} 个步骤，使用 {len(dedupe_preserve_order(final_queries))} 条查询，"
-                f"最终保留 {len(final_retrieval.evidence_items)} 条证据。"
-            ),
-            "replan_count": replan_count,
-            "replan_reason": replan_reason,
-            "search_queries": dedupe_preserve_order(plan.search_queries + final_queries),
-        }
-    )
-    return updated_plan, final_retrieval
 
 
 def plan_live_tool_route(request: TurnScopedRequest, route: LiveToolRoute) -> PlanTasksResponse:
@@ -2012,386 +1365,8 @@ def execute_live_tool_plan(
     return plan, retrieval, answer
 
 
-def llm_answer_markdown(request: AnswerWithCitationsRequest) -> str:
-    response = httpx.post(
-        f"{settings.llm_api_base.rstrip('/')}/chat/completions",
-        headers=llm_headers(),
-        json=answer_prompt(request),
-        timeout=60.0,
-    )
-    response.raise_for_status()
-    data = response.json()
-    return str(data["choices"][0]["message"]["content"]).strip()
 
 
-def llm_headers() -> dict[str, str]:
-    return {
-        "Authorization": f"Bearer {settings.llm_api_key}",
-        "Content-Type": "application/json",
-    }
-
-
-DIRECT_FALLBACK_RESTRICTIVE_TERMS = (
-    "当前的知识库",
-    "当前知识库",
-    "当前的知识库和网络搜索",
-    "当前知识库和网络搜索",
-    "无法从当前",
-    "网络搜索中找不到",
-    "网络搜索没有返回",
-    "公开搜索没有返回",
-    "没有命中文档证据",
-    "本地知识库没有命中",
-    "补充本地资料",
-    "工具调用失败",
-    "当前没有足够的工具观察结果",
-)
-
-
-def llm_available() -> bool:
-    return settings.llm_provider == "deepseek" and bool(settings.llm_api_key)
-
-
-def contains_restrictive_fallback_text(text: str) -> bool:
-    return any(term in text for term in DIRECT_FALLBACK_RESTRICTIVE_TERMS)
-
-
-def answer_quality_level(score: float) -> str:
-    if score >= 4.25:
-        return "high"
-    if score >= 3.25:
-        return "medium"
-    if score >= 2.0:
-        return "low"
-    return "failing"
-
-
-def clamp_quality_score(score: float) -> float:
-    return round(max(0.0, min(5.0, score)), 2)
-
-
-def assess_answer_quality(
-    plan: PlanTasksResponse,
-    retrieval: RetrieveResponse,
-    answer: AnswerResponse,
-    memory: ConsolidateMemoryResponse | None = None,
-) -> AnswerQualityReport:
-    score = 0.0
-    signals: list[str] = []
-    gaps: list[str] = []
-    next_actions: list[str] = []
-    answer_text = answer.answer.strip()
-    fallback_used = False
-    if answer_text:
-        score += 1.0
-        signals.append("answer_present")
-    else:
-        gaps.append("empty_answer")
-        next_actions.append("retry_with_clearer_final_synthesis")
-
-    if plan.execution_trace:
-        score += 0.8
-        signals.append(f"trace_steps:{len(plan.execution_trace)}")
-    else:
-        gaps.append("missing_execution_trace")
-        next_actions.append("record_plan_act_observe_trace")
-
-    if plan.solver_summary:
-        score += 0.4
-        signals.append("solver_summary_present")
-    else:
-        gaps.append("missing_solver_summary")
-
-    failed_steps = [
-        step
-        for step in plan.execution_trace
-        if step.status not in {"completed", "skipped"} or "失败" in step.summary or "failed" in step.summary.lower()
-    ]
-    if failed_steps:
-        gaps.append(f"failed_steps:{len(failed_steps)}")
-        next_actions.append("inspect_failed_tools_and_retry_with_fallback")
-    else:
-        score += 0.5
-        signals.append("no_failed_trace_steps")
-
-    if retrieval.evidence_items:
-        score += 1.0
-        top_score = max(item.score for item in retrieval.evidence_items)
-        signals.append(f"evidence_items:{len(retrieval.evidence_items)}")
-        if top_score >= 0.35:
-            score += 0.4
-            signals.append("strong_top_evidence")
-        elif top_score >= 0.18:
-            score += 0.2
-            signals.append("usable_top_evidence")
-        else:
-            gaps.append("weak_top_evidence")
-            next_actions.append("broaden_or_refine_retrieval_queries")
-    else:
-        gaps.append("no_retrieved_evidence")
-        next_actions.append("import_relevant_assets_or_use_verified_live_tool")
-
-    if answer.citations:
-        evidence_labels_set = {item.label for item in retrieval.evidence_items}
-        citation_labels = {citation.label for citation in answer.citations}
-        score += 1.0
-        signals.append(f"citations:{len(answer.citations)}")
-        if citation_labels <= evidence_labels_set:
-            score += 0.3
-            signals.append("citations_match_evidence")
-        else:
-            gaps.append("citation_label_not_in_evidence")
-            next_actions.append("rebuild_citations_from_retrieved_evidence")
-    elif retrieval.evidence_items:
-        gaps.append("retrieved_evidence_not_cited")
-        next_actions.append("cite_supporting_evidence_or_mark_answer_uncited")
-    else:
-        gaps.append("uncited_answer")
-
-    if retrieval.evidence_items and answer.citations and answer_text:
-        score += 0.5
-        signals.append("grounded_answer")
-
-    if plan.replan_count:
-        signals.append(f"replan_count:{plan.replan_count}")
-
-    if contains_restrictive_fallback_text(answer_text):
-        score -= 1.0
-        fallback_used = True
-        gaps.append("restrictive_fallback_text")
-        next_actions.append("replace_internal_failure_text_with_user_facing_answer_or_error")
-
-    fallback_steps = [
-        step
-        for step in plan.execution_trace
-        if "fallback" in step.step_id.lower() or "fallback" in step.title.lower() or "兜底" in step.summary
-    ]
-    if fallback_steps:
-        fallback_used = True
-        gaps.append(f"fallback_steps:{len(fallback_steps)}")
-        next_actions.append("rerun_with_more_specific_context_or_verified_sources")
-
-    if 0 < len(answer_text) < 20:
-        score -= 0.3
-        gaps.append("very_short_answer")
-        next_actions.append("expand_answer_with_key_reasoning_and_next_step")
-
-    if memory and memory.memory_updates:
-        score += 0.2
-        signals.append(f"memory_updates:{len(memory.memory_updates)}")
-
-    unique_gaps = dedupe_preserve_order(gaps)
-    if not next_actions:
-        next_actions.append("continue_with_follow_up_or_expand_from_current_citations")
-    final_score = clamp_quality_score(score)
-    return AnswerQualityReport(
-        score=final_score,
-        level=answer_quality_level(final_score),
-        evidence_count=len(retrieval.evidence_items),
-        citation_count=len(answer.citations),
-        answer_length=len(answer_text),
-        grounded=bool(retrieval.evidence_items and answer.citations and answer_text and not fallback_used),
-        fallback_used=fallback_used,
-        signals=dedupe_preserve_order(signals),
-        gaps=unique_gaps,
-        next_actions=dedupe_preserve_order(next_actions),
-    )
-
-
-def attach_answer_quality(
-    plan: PlanTasksResponse,
-    retrieval: RetrieveResponse,
-    answer: AnswerResponse,
-    memory: ConsolidateMemoryResponse | None = None,
-) -> AnswerResponse:
-    return answer.model_copy(update={"quality": assess_answer_quality(plan, retrieval, answer, memory)})
-
-
-def direct_llm_answer(
-    request: TurnScopedRequest,
-    *,
-    reason: str,
-    packed_context: str = "",
-    tool_payload: dict[str, object] | None = None,
-    observations: list[dict[str, object]] | None = None,
-) -> str:
-    payload = {
-        "current_date": utc_now().date().isoformat(),
-        "fallback_reason": reason,
-        "user_query": request.user_query,
-        "project_context_preview": compact_text(packed_context, 1200) if packed_context else "",
-        "tool_payload": tool_payload or {},
-        "recent_observations": observations[-6:] if observations else [],
-    }
-    response = httpx.post(
-        f"{settings.llm_api_base.rstrip('/')}/chat/completions",
-        headers=llm_headers(),
-        json={
-            "model": settings.llm_model,
-            "messages": [
-                {
-                    "role": "system",
-                    "content": (
-                        "你是 Research Copilot 的直接回答兜底。当前工具或本地检索没有给出可用结果时，"
-                        "基于模型已有知识、用户问题和少量上下文直接回答。不要暴露内部检索限制，"
-                        "不要说“当前知识库找不到”“网络搜索找不到”或“只能基于证据”。"
-                        "不要提及内部记忆、工具调用或检索流程，除非用户明确询问过程。"
-                        "不要编造引用，不要输出 [C1] 这类引用标签。"
-                        "涉及年龄、年份、任期、相对日期时，按 current_date 计算并写明日期基准。"
-                        "涉及天气、股价、赛事比分等强实时数据且没有有效工具结果时，不要假装拿到实时数据；"
-                        "简短说明无法确认实时值，并给出一般判断方式。"
-                    ),
-                },
-                {
-                    "role": "user",
-                    "content": (
-                        "请直接回答用户问题。输入 JSON：\n"
-                        f"{json.dumps(payload, ensure_ascii=False, default=str)}"
-                    ),
-                },
-            ],
-            "temperature": 0.2,
-            "max_tokens": 700,
-        },
-        timeout=60.0,
-    )
-    response.raise_for_status()
-    data = response.json()
-    return str(data["choices"][0]["message"]["content"]).strip()
-
-
-def try_direct_llm_answer(
-    request: TurnScopedRequest,
-    *,
-    reason: str,
-    packed_context: str = "",
-    tool_payload: dict[str, object] | None = None,
-    observations: list[dict[str, object]] | None = None,
-) -> str:
-    if not llm_available():
-        return ""
-    try:
-        return direct_llm_answer(
-            request,
-            reason=reason,
-            packed_context=packed_context,
-            tool_payload=tool_payload,
-            observations=observations,
-        )
-    except (httpx.HTTPError, KeyError, TypeError, ValueError, json.JSONDecodeError) as exc:
-        logger.warning("direct_llm_fallback_failed error=%s", exc)
-        return ""
-
-
-def evidence_brief_text(evidence_items: list[EvidenceItem], *, limit: int = 5) -> str:
-    return "\n".join(
-        f"[{item.label}] {item.title}\n{item.snippet}\nsource={item.source_path}"
-        for item in evidence_items[:limit]
-    )
-
-
-def llm_agent_synthesize_answer(
-    request: TurnScopedRequest,
-    *,
-    mode: str,
-    final_text: str,
-    history: list[dict[str, object]],
-    evidence_items: list[EvidenceItem],
-) -> str:
-    payload = {
-        "mode": mode,
-        "current_date": utc_now().date().isoformat(),
-        "user_query": request.user_query,
-        "draft_final_answer": compact_text(final_text, 1200),
-        "tool_history": agent_history_text(history)[-5000:],
-        "evidence": evidence_brief_text(evidence_items),
-    }
-    response = httpx.post(
-        f"{settings.llm_api_base.rstrip('/')}/chat/completions",
-        headers=llm_headers(),
-        json={
-            "model": settings.llm_model,
-            "messages": [
-                {
-                    "role": "system",
-                    "content": (
-                        "你是 Research Copilot 的最终答案综合器。只回答用户当前问题，"
-                        "不要复述工具轨迹、执行日志、无关记忆或内部评分。"
-                        "如果提供了 draft_final_answer，把它当草稿而不是必须原样输出。"
-                        "如果提供了 evidence，可用 [C1] 这类标签引用；没有 evidence 时不要编造引用。"
-                        "遇到记忆内容时，只抽取和用户问题直接相关的信息。"
-                    ),
-                },
-                {
-                    "role": "user",
-                    "content": "请基于以下 JSON 综合最终回答：\n"
-                    f"{json.dumps(payload, ensure_ascii=False, default=str)}",
-                },
-            ],
-            "temperature": 0.2,
-            "max_tokens": 900,
-        },
-        timeout=60.0,
-    )
-    response.raise_for_status()
-    data = response.json()
-    return str(data["choices"][0]["message"]["content"]).strip()
-
-
-def fallback_agent_synthesize_answer(
-    final_text: str,
-    history: list[dict[str, object]],
-    evidence_items: list[EvidenceItem],
-) -> str:
-    if final_text.strip():
-        return final_text.strip()
-    if evidence_items:
-        lines = [
-            f"[{item.label}] {item.title}: {item.snippet}"
-            for item in evidence_items[: min(len(evidence_items), 5)]
-        ]
-        labels = ", ".join(item.label for item in evidence_items[:3])
-        return "\n".join([*lines, "", f"引用：{labels}"]).strip()
-    return summarize_agent_observations(history)
-
-
-def synthesize_agent_answer(
-    request: TurnScopedRequest,
-    *,
-    mode: str,
-    final_text: str,
-    history: list[dict[str, object]],
-    evidence_items: list[EvidenceItem],
-) -> tuple[str, bool]:
-    if llm_available():
-        try:
-            answer = llm_agent_synthesize_answer(
-                request,
-                mode=mode,
-                final_text=final_text,
-                history=history,
-                evidence_items=evidence_items,
-            )
-            if answer.strip() and not contains_restrictive_fallback_text(answer):
-                return answer, True
-        except (httpx.HTTPError, KeyError, TypeError, ValueError, json.JSONDecodeError) as exc:
-            logger.warning("agent_answer_synthesis_failed mode=%s error=%s", mode, exc)
-    return fallback_agent_synthesize_answer(final_text, history, evidence_items), False
-
-
-def agent_should_use_direct_llm_fallback(
-    answer_text: str,
-    history: list[dict[str, object]],
-    evidence_items: list[EvidenceItem],
-) -> bool:
-    if not answer_text.strip() or contains_restrictive_fallback_text(answer_text):
-        return True
-    if evidence_items:
-        return False
-    observations = [item for item in history if item.get("kind") == "observation"]
-    if observations and all(isinstance(item.get("metadata"), dict) and item["metadata"].get("error") for item in observations):
-        return True
-    return False
 
 
 def create_plan_react_mcp_client() -> MCPClient:
@@ -3320,146 +2295,12 @@ def llm_live_tool_answer(
     return str(data["choices"][0]["message"]["content"]).strip()
 
 
-def answer_prompt(request: AnswerWithCitationsRequest) -> dict[str, object]:
-    plan_block = request.plan_summary or "未提供显式计划。"
-    task_block = plan_text(request.plan_tasks)
-    trace_block = execution_trace_text(request.execution_trace)
-    evidence_block = "\n".join(
-        f"[{item.label}] {item.title}\n{item.snippet}\nsource={item.source_path}"
-        for item in request.evidence_items[: settings.retrieval_limit]
-    )
-    return {
-        "model": settings.llm_model,
-        "messages": [
-            {
-                "role": "system",
-                "content": (
-                    "You are a plan-and-solve research copilot. Answer in concise Chinese markdown. "
-                    "Use only the supplied project context and evidence. "
-                    "Do not invent citations. Refer to evidence labels like [C1]."
-                ),
-            },
-            {
-                "role": "user",
-                "content": (
-                    f"项目上下文：\n{request.packed_context}\n\n"
-                    f"执行计划摘要：\n{plan_block}\n\n"
-                    f"执行步骤：\n{task_block or '1. 直接回答'}\n\n"
-                    f"Solver 执行痕迹：\n{trace_block or '1. 直接回答'}\n\n"
-                    f"用户问题：{request.user_query}\n\n"
-                    f"检索证据：\n{evidence_block or '暂无命中文档证据'}\n\n"
-                    "请输出：\n"
-                    "1. 结论\n"
-                    "2. 关键依据\n"
-                    "3. 下一步建议\n"
-                    "要求：只基于给定证据回答，引用使用 [C1] 这种格式。"
-                ),
-            },
-        ],
-        "temperature": 0.2,
-        "max_tokens": 900,
-    }
 
 
-def llm_answer_stream_chunks(request: AnswerWithCitationsRequest) -> Iterator[str]:
-    prompt = answer_prompt(request)
-    prompt["stream"] = True
-    with httpx.stream(
-        "POST",
-        f"{settings.llm_api_base.rstrip('/')}/chat/completions",
-        headers=llm_headers(),
-        json=prompt,
-        timeout=120.0,
-    ) as response:
-        response.raise_for_status()
-        for raw_line in response.iter_lines():
-            if not raw_line:
-                continue
-            line = raw_line.decode("utf-8") if isinstance(raw_line, bytes) else str(raw_line)
-            if not line.startswith("data:"):
-                continue
-            payload = line[5:].strip()
-            if payload == "[DONE]":
-                break
-            try:
-                chunk = json.loads(payload)
-            except json.JSONDecodeError:
-                continue
-            delta = str(chunk.get("choices", [{}])[0].get("delta", {}).get("content", "") or "")
-            if delta:
-                yield delta
 
 
-def citations_from_evidence(evidence_items: list[EvidenceItem]) -> list[Citation]:
-    return [
-        Citation(asset_id=item.asset_id, chunk_id=item.chunk_id, label=item.label, score=item.score)
-        for item in evidence_items
-    ]
 
 
-def answer_with_citations(request: AnswerWithCitationsRequest) -> AnswerResponse:
-    citations = citations_from_evidence(request.evidence_items)
-    if not request.evidence_items:
-        fallback = try_direct_llm_answer(
-            request,
-            reason="local retrieval returned no evidence",
-            packed_context=request.packed_context,
-        )
-        if fallback:
-            return AnswerResponse(
-                project_id=request.project_id,
-                session_id=request.session_id,
-                sequence_id=request.sequence_id,
-                answer=fallback,
-                citations=citations,
-            )
-    task_block = plan_text(request.plan_tasks)
-    trace_block = execution_trace_text(request.execution_trace[:3])
-    evidence_lines = [f"- [{item.label}] {item.title}: {item.snippet}" for item in request.evidence_items[:3]]
-    answer = "\n".join(
-        [
-            f"问题：{request.user_query}",
-            "",
-            "计划：",
-            request.plan_summary or "按当前上下文直接求解。",
-            task_block or "1. 直接回答",
-            "",
-            "执行：",
-            trace_block or "1. 直接回答",
-            "",
-            "结论：",
-            "当前已完成项目级检索，并整理出可用证据。",
-            "",
-            "关键依据：",
-            "\n".join(evidence_lines) or "- 当前没有命中文档证据。",
-            "",
-            "下一步建议：",
-            "- 继续补充全局知识库中的论文、代码说明或笔记。",
-            "- 结合当前项目的情景记忆与语义记忆继续追问。",
-        ]
-    )
-    if settings.llm_provider == "deepseek" and settings.llm_api_key:
-        try:
-            answer = llm_answer_markdown(request)
-        except httpx.HTTPError:
-            pass
-    if contains_restrictive_fallback_text(answer):
-        fallback = try_direct_llm_answer(
-            request,
-            reason="retrieved evidence did not support a usable answer",
-            packed_context=request.packed_context,
-            tool_payload={"evidence_count": len(request.evidence_items)},
-        )
-        if fallback:
-            answer = fallback
-            citations = []
-    return AnswerResponse(
-        project_id=request.project_id,
-        session_id=request.session_id,
-        sequence_id=request.sequence_id,
-        answer=answer,
-        citations=citations,
-    )
 
 
 def persist_research_run(
