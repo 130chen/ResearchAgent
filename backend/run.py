@@ -1,10 +1,23 @@
 ﻿from __future__ import annotations
 
-import uvicorn
+try:
+    from api import bootstrap as _bootstrap  # noqa: F401  loads .env files and backend defaults
+except ModuleNotFoundError:
+    from backend.api import bootstrap as _bootstrap  # noqa: F401
 
-from app import _bootstrap  # noqa: F401  loads .env files and backend defaults
+
+def main() -> None:
+    import uvicorn
+
+    from backend.research_agent.config import settings
+
+    uvicorn.run(
+        "backend.api.main:app",
+        host=settings.host,
+        port=settings.port,
+        reload=False,
+    )
 
 
 if __name__ == "__main__":
-    uvicorn.run("app.main:app", host="0.0.0.0", port=8001)
-
+    main()

@@ -1,6 +1,6 @@
 """Make the repo root importable without an editable install.
 
-research_agent/ isn't pip-installed in this venv (hatchling isn't available
+backend/research_agent/ isn't pip-installed in this venv (hatchling isn't available
 here), so pytest can't find it unless the repo root is on sys.path. This is
 the Phase 1 backlog item from docs/learning/phase0-baseline.md item 1.
 """

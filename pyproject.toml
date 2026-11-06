@@ -165,8 +165,8 @@ dev = [
 ]
 
 [project.scripts]
-researchAgent2 = "research_agent.cli:main"
-researchAgent2-research-api = "research_agent.cli:main"
+researchAgent2 = "backend.run:main"
+researchAgent2-research-api = "backend.run:main"
 
 [build-system]
 requires = ["hatchling"]
@@ -180,20 +180,20 @@ allow-direct-references = true
 
 [tool.hatch.build]
 include = [
-    "research_agent/**/*.py",
-    "research_agent/**/*.json",
+    "backend/**/*.py",
+    "backend/**/*.json",
 ]
 
 [tool.hatch.build.targets.wheel]
-packages = ["research_agent"]
+packages = ["backend"]
 
 [tool.hatch.build.targets.wheel.sources]
-"research_agent" = "research_agent"
+"backend" = "backend"
 
 [tool.hatch.build.targets.sdist]
 include = [
-    "research_agent/",
     "backend/",
+    "frontend/",
     "hatch_build.py",
     "README.md",
     "LICENSE",
@@ -214,7 +214,7 @@ asyncio_mode = "auto"
 testpaths = ["tests"]
 
 [tool.coverage.run]
-source = ["research_agent"]
+source = ["backend"]
 omit = ["tests/*", "**/tests/*"]
 
 [tool.coverage.report]

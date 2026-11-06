@@ -5,31 +5,45 @@ features from Research Copilot, but reorganizes the code into a package layout
 closer to a real agent system:
 
 ```text
-research_agent/
-  actions/
-  agent/
-  config/
-  context/
-  document/
-  mcp/
-  memory/
-  retrievers/
-  vector_store/
-  cli.py
-  prompts.py
+frontend/
+  index.html
+  app.js
+  styles.css
 
 backend/
-  app/
+  api/                 # FastAPI delivery layer
     main.py
-    _bootstrap.py
-    static/
+    bootstrap.py
+  research_agent/      # the agent engine, sibling to api/
+    actions/
+    agent/
+    config/
+    context/
+    mcp/
+    memory/
+    rag/
+    retrievers/
+    runtime/
+    skills/
+    tools/
+  run.py               # process entrypoint (reads BACKEND_HOST / BACKEND_PORT)
+
+tests/
+  backend/           # tests for the FastAPI layer
+  research_agent/    # tests for the agent engine, mirrors backend/research_agent/
+  experiments/
+
+scripts/
+  dev/               # local smoke tests, setup helpers
+  mcp/               # MCP SDK exploration scripts
+  db/                # database bootstrap scripts
 ```
 
 ## Responsibilities
 
 - `research_agent/` contains the actual research-agent functionality.
-- `backend/app/main.py` contains only FastAPI routes and workspace serving.
-- `backend/app/_bootstrap.py` sets local backend defaults such as MySQL,
+- `backend/api/main.py` contains only FastAPI routes and workspace serving.
+- `backend/api/bootstrap.py` sets local backend defaults such as MySQL,
   Qdrant, and proxy cleanup.
 
 ## Run
@@ -37,14 +51,13 @@ backend/
 Start Qdrant first:
 
 ```powershell
-cd E:\pycharm\ai-agent项目\researchAgent2
 .\start_qdrant.ps1
 ```
 
 Start the backend:
 
 ```powershell
-cd E:\pycharm\ai-agent项目\researchAgent2\backend
+cd backend
 python run.py
 ```
 
@@ -53,6 +66,10 @@ Open:
 ```text
 http://127.0.0.1:8001/
 ```
+
+To bind a different host/port, set `BACKEND_HOST` / `BACKEND_PORT` in `.env`
+(only `python run.py` and the installed `researchAgent2` command honour them;
+`start_backend.ps1` and the Dockerfile pass the port on the command line).
 
 ## Configuration
 

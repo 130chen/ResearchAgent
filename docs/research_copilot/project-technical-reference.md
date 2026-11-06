@@ -381,5 +381,4 @@ Agent 工具注册表：
 | `research_agent/retrievers/live_tools.py` | 天气和公开网络工具执行。 |
 | `research_agent/context/models.py` | Pydantic 请求/响应 schema。 |
 | `research_agent/context/db_models.py` | SQLAlchemy 持久化模型。 |
-| `research_agent/mcp/client.py` | 手写 MCP JSON-RPC client、stdio transport、Streamable HTTP transport 骨架。 |
 | `specs/workflows/research-copilot.yaml` | 研究管线的 workflow-level contract。 |

@@ -1,9 +1,0 @@
-asset_inventory -> asset_list
-fieldwork_context -> weather_lookup
-project_literature_rag -> local_rag_search
-public_literature_lookup -> public_web_search
-quantitative_check -> calculator
-research_memory -> memory_read
-research_memory -> memory_write
-research_task_management -> todo_create
-research_task_management -> todo_list

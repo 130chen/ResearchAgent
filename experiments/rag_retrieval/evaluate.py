@@ -18,7 +18,7 @@ os.environ["LLM_API_KEY"] = ""
 if __package__ in {None, ""}:
     sys.path.append(str(Path(__file__).resolve().parents[2]))
 
-from research_agent.actions.services import (  # noqa: E402
+from backend.research_agent.actions.services import (  # noqa: E402
     build_query_rewrite,
     hybrid_retrieve,
     hyde_document_query,
@@ -29,9 +29,9 @@ from research_agent.actions.services import (  # noqa: E402
     query_rewrite_weight_map,
     step_back_query,
 )
-from research_agent.context.db_models import Asset  # noqa: E402
-from research_agent.context.models import TurnScopedRequest  # noqa: E402
-from research_agent.rag.vector_store import reset_vector_store  # noqa: E402
+from backend.research_agent.context.db_models import Asset  # noqa: E402
+from backend.research_agent.context.models import TurnScopedRequest  # noqa: E402
+from backend.research_agent.rag.vector_store import reset_vector_store  # noqa: E402
 
 
 def read_jsonl(path: Path) -> list[dict[str, Any]]:

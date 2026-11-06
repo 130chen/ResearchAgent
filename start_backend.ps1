@@ -11,4 +11,4 @@ Remove-Item Env:http_proxy -ErrorAction SilentlyContinue
 Remove-Item Env:https_proxy -ErrorAction SilentlyContinue
 Remove-Item Env:all_proxy -ErrorAction SilentlyContinue
 $env:NO_PROXY = "localhost,127.0.0.1,::1"
-python -m uvicorn app.main:app --host 0.0.0.0 --port 8001
+python -m uvicorn api.main:app --host 0.0.0.0 --port 8001
