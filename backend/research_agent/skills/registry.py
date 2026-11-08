@@ -1,8 +1,9 @@
 from __future__ import annotations
 
-import json
 from pathlib import Path
 from typing import Any
+
+import yaml
 
 
 class SkillRegistry:
@@ -21,8 +22,16 @@ class SkillRegistry:
         if self._discovered:
             return
         self._manifests.clear()
-        for manifest_path in sorted(self.skills_dir.glob("*/skill.json")):
-            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        for manifest_path in sorted(self.skills_dir.glob("*/SKILL.md")):
+            content = manifest_path.read_text(encoding="utf-8")
+            if not content.startswith("---"):
+                raise ValueError(f"Skill file is missing YAML frontmatter: {manifest_path}")
+            parts = content.split("---", 2)
+            if len(parts) < 3:
+                raise ValueError(f"Skill file has unterminated YAML frontmatter: {manifest_path}")
+            manifest = yaml.safe_load(parts[1]) or {}
+            if not isinstance(manifest, dict) or not manifest.get("name"):
+                raise ValueError(f"Skill file has invalid YAML metadata: {manifest_path}")
             self._manifests[str(manifest["name"])] = manifest
         self._discovered = True
 

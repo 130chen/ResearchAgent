@@ -65,11 +65,11 @@ RAG 是 Agent 的一个工具，而不是独立执行路径：
 | `LLM_API_BASE` | `https://api.deepseek.com` |
 | `LLM_API_KEY` | 默认空 |
 
-系统不强制依赖 LLM。配置了 LLM key 时，Agent 使用 LLM 做下一步决策和最终综合；没有 key 或 `LLM_PROVIDER=stub` 时，使用确定性规则回退，但仍然走同一个 Agent 循环和 RAG 工具。
+Agent 使用支持 OpenAI 兼容原生 Tool Calling 的 LLM 进行多步决策、工具调用和最终回答。开发与测试环境可注入兼容的 Chat Provider 模拟模型响应。
 
 依赖 LLM 的行为：
 
-- Agent 下一步决策（`choose_agent_next_step`）和原生 tool calling。
+- Agent 原生 tool calling。
 - 最终答案综合。
 - 工具失败或证据不足时的直接回答兜底。
 - weather/public-web 工具返回事实后的答案润色。
@@ -367,9 +367,8 @@ Agent 工具注册表：
 | `.env.example` | 本地配置模板。 |
 | `backend/app/main.py` | FastAPI 路由和流式接口。 |
 | `research_agent/actions/research.py` | 统一的 Agent 非流式/流式入口。 |
-| `research_agent/agent/loop.py` | text-JSON Plan-Act-Observe Agent 循环。 |
-| `research_agent/agent/loop_native.py` | 原生 tool calling Agent 循环。 |
-| `research_agent/agent/planner.py` | Agent 计划、下一步决策和离线规则回退。 |
+| `research_agent/agent/loop.py` | 唯一的原生 tool calling Agent 循环。 |
+| `research_agent/agent/planner.py` | Agent 执行计划的前端展示和回答兜底辅助函数。 |
 | `research_agent/tools/` | 工具 manifest、handler 和类型化 runtime tool。 |
 | `research_agent/tools/local_rag_search/tool.py` | 作为 Agent 工具暴露的本地 RAG 检索。 |
 | `research_agent/rag/query_rewrite.py` | 确定性 Query Rewrite 和查询权重。 |

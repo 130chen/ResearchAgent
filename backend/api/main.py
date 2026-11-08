@@ -41,7 +41,6 @@ from backend.research_agent.context.models import (
     TodoUpdate,
 )
 from backend.research_agent.memory.semantic_store import ensure_semantic_memory_store
-from backend.research_agent.agent.tools import reset_agent_tool_registry
 from backend.research_agent.runtime.bootstrap import get_tool_registry
 from backend.research_agent.actions.assets import (
     create_asset,
@@ -76,7 +75,6 @@ from backend.research_agent.actions.services import (
     get_run,
     list_memory,
     list_session_runs,
-    skill_tool_registry_payload,
     run_long_term_memory_maintenance,
     init_resumable_asset_upload,
     resumable_upload_status,
@@ -105,7 +103,6 @@ async def lifespan(app: FastAPI):
 
     mcp_manager = MCPManager(get_tool_registry())
     await mcp_manager.start()
-    reset_agent_tool_registry()
     app.state.mcp_manager = mcp_manager
 
     try:
@@ -114,6 +111,8 @@ async def lifespan(app: FastAPI):
         await mcp_manager.close()
 
 
+
+#意思是将一个上下文管理器定义为fastapi的lifespan，启动时执行yield之前的代码，应用关闭时执行yield之后的代码
 app = FastAPI(
     title="researchAgent2 Backend API",
     version=settings.app_version,
@@ -173,11 +172,6 @@ async def healthz() -> dict[str, object]:
             "qdrant": f"{settings.qdrant_host}:{settings.qdrant_port}",
         },
     }
-
-
-@app.get("/api/v1/skills")
-async def list_skills_endpoint() -> dict[str, object]:
-    return skill_tool_registry_payload()
 
 
 @app.get("/api/v1/projects", response_model=list[ProjectResponse])
@@ -291,7 +285,7 @@ async def create_and_run_endpoint(
         status_code = 404 if "not found" in detail.lower() else 400
         raise HTTPException(status_code=status_code, detail=detail) from exc
 
-
+#用户问答入口
 @app.post("/api/v1/projects/{project_id}/sessions/{session_id}/run/stream")
 async def create_and_run_stream_endpoint(
     project_id: str,
@@ -310,6 +304,7 @@ async def create_and_run_stream_endpoint(
 
     async def event_stream():
         try:
+            #stream_agent_events是
             async for event in stream_agent_events(
                 db,
                 TurnScopedRequest.model_validate(request_payload),

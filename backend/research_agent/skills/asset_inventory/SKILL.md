@@ -1,11 +1,13 @@
 ---
-# ---用来分割YAML元数据区域
-name: asset-inventory
-description: 盘点当前知识库中的论文、笔记和数据资产。当用户询问已导入资料、知识库内容或资料统计时使用。
-# #是markdown的一级标题，##是markdown的二级标题 -是markdown的无序列表
+name: asset_inventory
+title: 资料资产盘点
+description: 列出当前知识库资产，帮助确认已导入论文、笔记和数据。
+tags:
+  - asset
+  - inventory
+tools:
+  - asset_list
 ---
-
-
 
 # 资料资产盘点
 

@@ -11,7 +11,7 @@ os.environ["LLM_PROVIDER"] = "stub"
 os.environ["LLM_API_KEY"] = ""
 
 from backend.research_agent.actions import research as research_actions
-from backend.research_agent.agent.loop_native import execute_agent_plan
+from backend.research_agent.agent.loop import execute_agent_plan
 from backend.research_agent.agent.tools import agent_tool_registry
 from backend.research_agent.context.db_models import Asset
 from backend.research_agent.context.models import TurnScopedRequest

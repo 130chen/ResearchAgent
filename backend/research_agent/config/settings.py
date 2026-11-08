@@ -102,9 +102,6 @@ class Settings(BaseModel):
     llm_tool_planner_timeout_seconds: float = float(os.getenv("LLM_TOOL_PLANNER_TIMEOUT_SECONDS", "20.0"))
     agent_max_steps: int = int(os.getenv("AGENT_MAX_STEPS", "5"))
 
-    #待删除
-    agent_tool_protocol: str = os.getenv("AGENT_TOOL_PROTOCOL", "text_json").strip().lower()
-
     public_web_search_enabled: bool = os.getenv("PUBLIC_WEB_SEARCH_ENABLED", "true").lower() in {
         "1",
         "true",

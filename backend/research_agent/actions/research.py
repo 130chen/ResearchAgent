@@ -56,6 +56,7 @@ def _prepare_agent_context(db: Session, request: TurnScopedRequest):
 
 async def run_agent_research(db: Session, request: TurnScopedRequest) -> RunResearchResponse:
     project, session, todo, context = await asyncio.to_thread(_prepare_agent_context, db, request)
+    #调用execute_agent_plan
     plan, retrieval, answer = await execute_agent_plan(db, request, context)
     memory = await asyncio.to_thread(
         consolidate_memory,

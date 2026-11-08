@@ -13,7 +13,6 @@ import json
 from pathlib import Path
 from time import perf_counter
 from typing import Any, Callable, Iterator
-
 import httpx
 from sqlalchemy import desc, select
 from sqlalchemy.orm import Session
@@ -30,7 +29,6 @@ from backend.research_agent.memory.manager import (
     list_layered_memories,
 )
 from backend.research_agent.context.models import (
-    AnswerQualityReport,
     AnswerResponse,
     AssetCreate,
     AssetResponse,
@@ -39,7 +37,6 @@ from backend.research_agent.context.models import (
     ChatSessionCreate,
     ChatSessionResponse,
     ChatSessionUpdate,
-    Citation,
     ConsolidateMemoryRequest,
     ConsolidateMemoryResponse,
     EvidenceItem,
@@ -50,8 +47,6 @@ from backend.research_agent.context.models import (
     ProjectCreate,
     ProjectResponse,
     ProjectUpdate,
-    QueryRewriteResponse,
-    QueryRewriteVariant,
     ResumableUploadCompleteRequest,
     ResumableUploadInitRequest,
     ResumableUploadStatusResponse,
@@ -63,87 +58,23 @@ from backend.research_agent.context.models import (
     TodoUpdate,
     TurnScopedRequest,
 )
-from backend.research_agent.agent.schemas import (
-    AgentDecision,
-    AgentToolObservation,
-    AgentToolSpec,
-    ResearchSkillSpec,
-)
-from backend.research_agent.agent.tools import (
-    agent_tool_catalog,
-    agent_tool_catalog_payload,
-    agent_tool_registry,
-    list_agent_tools_payload,
-    research_skill_registry,
-    skill_tool_registry_payload,
-)
-from backend.research_agent.agent.planner import (
-    agent_decision_from_payload,
-    agent_history_text,
-    choose_agent_next_step,
-    extract_expression,
-    extract_todo_title,
-    fallback_agent_next_step,
-    llm_agent_next_step,
-    normalize_agent_action,
-    summarize_agent_observations,
-    wants_memory_write,
-    wants_todo_creation,
-    wants_todo_list,
-)
+from backend.research_agent.agent.schemas import AgentToolObservation
+from backend.research_agent.agent.planner import summarize_agent_observations,
+
 from backend.research_agent.memory.semantic_store import get_semantic_memory_store
 from backend.research_agent.rag.answering import (
-    agent_should_use_direct_llm_fallback,
-    answer_quality_level,
-    assess_answer_quality,
-    attach_answer_quality,
     citations_from_evidence,
-    clamp_quality_score,
     contains_restrictive_fallback_text,
-    direct_llm_answer,
     evidence_brief_text,
-    fallback_agent_synthesize_answer,
-    llm_agent_synthesize_answer,
     llm_available,
     llm_headers,
-    synthesize_agent_answer,
     try_direct_llm_answer,
 )
-from backend.research_agent.rag.ingestion import build_chunks, chunk_payloads, sync_asset_chunks
+from backend.research_agent.rag.ingestion import  sync_asset_chunks
 from backend.research_agent.rag.pipeline import mark_tasks_completed, plan_text
-from backend.research_agent.rag.query_rewrite import (
-    add_query_rewrite_variant,
-    build_query_rewrite,
-    concept_overview_search_query,
-    focused_memory_observation_text,
-    has_any_term,
-    hyde_document_query,
-    infer_query_rewrite_intent,
-    is_concept_overview_query,
-    is_lookup_query,
-    is_memory_intent_query,
-    lexical_keyword_query,
-    memory_line_score,
-    memory_query_terms,
-    normalize_standalone_query,
-    planned_search_queries,
-    query_rewrite_search_queries,
-    query_rewrite_weight_map,
-    quoted_title,
-    semantic_communication_expansion,
-    step_back_query,
-)
-from backend.research_agent.rag.retrieval import (
-    centered_context,
-    evidence_labels,
-    expand_child_hit_context,
-    hybrid_retrieve,
-    merge_retrieval_hits,
-    retrieval_strength,
-    should_replan,
-)
-from backend.research_agent.rag.text import compact_text, dedupe_preserve_order, utc_now
-from backend.research_agent.rag.vector_store import get_vector_store, tokenize
+from backend.research_agent.rag.retrieval import evidence_labels
+from backend.research_agent.rag.text import compact_text, utc_now
+from backend.research_agent.rag.vector_store import get_vector_store
 
 
 HEADING_RE = re.compile(r"^(#{1,6})\s+(.*)$")
