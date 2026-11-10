@@ -29,10 +29,10 @@ class TodoListTool(Tool[TodoListInput]):
     tags = ("todo", "inventory")
     intent = "todo_list"
 
-    def execute(self, ctx: ToolContext, args: TodoListInput) -> ToolResult:
+    async def execute_async(self, ctx: ToolContext, args: TodoListInput) -> ToolResult:
         from backend.research_agent.actions.todos import list_todos
 
-        todos = list_todos(ctx.db, ctx.request.project_id)
+        todos = await list_todos(ctx.db, ctx.request.project_id)
         if args.status:
             todos = [todo for todo in todos if todo.status == args.status]
         if todos:

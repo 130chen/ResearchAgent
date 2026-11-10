@@ -23,10 +23,10 @@ class AssetListTool(Tool[AssetListInput]):
     tags = ("asset", "inventory")
     intent = "asset_inventory"
 
-    def execute(self, ctx: ToolContext, args: AssetListInput) -> ToolResult:
-        from backend.research_agent.actions import services as svc
+    async def execute_async(self, ctx: ToolContext, args: AssetListInput) -> ToolResult:
+        from backend.research_agent.assets.operations import list_assets
 
-        assets = svc.list_assets(ctx.db)
+        assets = await list_assets(ctx.db)
         selected = assets[: args.limit]
         lines = [
             f"- {asset.title} ({asset.asset_type}) id={asset.id}"

@@ -3,16 +3,13 @@ from __future__ import annotations
 import asyncio
 import json
 import os
-from types import SimpleNamespace
 
 os.environ["VECTOR_STORE_PROVIDER"] = "stub"
 os.environ["EMBEDDING_PROVIDER"] = "stub"
 os.environ["LLM_PROVIDER"] = "stub"
 os.environ["LLM_API_KEY"] = ""
 
-from backend.research_agent.actions import research as research_actions
-from backend.research_agent.agent.loop import execute_agent_plan
-from backend.research_agent.agent.tools import agent_tool_registry
+from backend.research_agent.agent.loop import _execute_tool_loop
 from backend.research_agent.context.db_models import Asset
 from backend.research_agent.context.models import TurnScopedRequest
 from backend.research_agent.rag.vector_store import reset_vector_store
@@ -37,7 +34,7 @@ class _FakeDb:
     def __init__(self, assets: list[Asset]) -> None:
         self._assets = assets
 
-    def scalars(self, _statement: object) -> _FakeScalars:
+    async def scalars(self, _statement: object) -> _FakeScalars:
         return _FakeScalars(self._assets)
 
 
@@ -96,12 +93,10 @@ def make_asset() -> Asset:
     )
 
 
-def test_rag_is_registered_as_agent_tool_in_both_registries() -> None:
+def test_rag_is_registered_as_agent_tool() -> None:
     native_names = {tool.name for tool in build_tool_registry().list_tools()}
-    catalog_names = set(agent_tool_registry())
 
     assert "local_rag_search" in native_names
-    assert "local_rag_search" in catalog_names
 
 
 def test_local_rag_tool_returns_evidence_for_agent() -> None:
@@ -109,12 +104,13 @@ def test_local_rag_tool_returns_evidence_for_agent() -> None:
     ctx = ToolContext(
         db=_FakeDb([make_asset()]),
         request=make_request("低信噪比时 DeepSC 为什么还能保住句子意思？"),
-        build_context=None,  # type: ignore[arg-type] - retrieval does not use it
     )
 
-    result = LocalRagSearchTool().execute(
-        ctx,
-        LocalRagSearchInput(query="低信噪比时 DeepSC 为什么还能保住句子意思？"),
+    result = asyncio.run(
+        LocalRagSearchTool().execute_async(
+            ctx,
+            LocalRagSearchInput(query="低信噪比时 DeepSC 为什么还能保住句子意思？"),
+        )
     )
 
     assert result.tool_name == "local_rag_search"
@@ -129,10 +125,10 @@ def test_native_agent_loop_can_call_the_rag_tool() -> None:
     provider = _FakeChatProvider(request.user_query)
 
     plan, retrieval, answer = asyncio.run(
-        execute_agent_plan(
+        _execute_tool_loop(
             _FakeDb([make_asset()]),
             request,
-            SimpleNamespace(packed_context="test context"),  # type: ignore[arg-type]
+            messages=[{"role": "user", "content": request.user_query}],
             provider=provider,
         )
     )
@@ -146,36 +142,3 @@ def test_native_agent_loop_can_call_the_rag_tool() -> None:
     assert retrieval.evidence_items
     assert answer.citations
     assert answer.citations[0].label == "C1"
-
-
-def test_run_research_delegates_to_the_agent(monkeypatch) -> None:
-    sentinel = object()
-
-    async def fake_run_agent_research(db, request):
-        return sentinel
-
-    monkeypatch.setattr(
-        research_actions,
-        "run_agent_research",
-        fake_run_agent_research,
-    )
-
-    result = asyncio.run(research_actions.run_research(None, make_request("测试")))
-    assert result is sentinel
-
-
-def test_stream_research_events_delegates_to_the_agent_stream(monkeypatch) -> None:
-    async def fake_stream_agent_events(db, request):
-        yield {"type": "plan"}
-
-    monkeypatch.setattr(research_actions, "stream_agent_events", fake_stream_agent_events)
-
-    async def collect():
-        return [
-            event
-            async for event in research_actions.stream_research_events(None, make_request("测试"))
-        ]
-
-    events = asyncio.run(collect())
-
-    assert events == [{"type": "plan"}]

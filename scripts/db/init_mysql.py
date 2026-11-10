@@ -1,6 +1,7 @@
 ﻿from __future__ import annotations
 
 import argparse
+import asyncio
 import os
 from pathlib import Path
 import sys
@@ -69,7 +70,7 @@ def main() -> int:
     from backend.api import bootstrap as _bootstrap
     from backend.research_agent.context.db import init_db
 
-    init_db()
+    asyncio.run(init_db())
     print(f"MySQL database '{args.database}' and tables are ready for user '{args.user}'.")
     return 0
 

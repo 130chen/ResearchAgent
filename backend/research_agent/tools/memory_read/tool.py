@@ -32,12 +32,12 @@ class MemoryReadTool(Tool[MemoryReadInput]):
     tags = ("memory", "context")
     intent = "memory_lookup"
 
-    def execute(self, ctx: ToolContext, args: MemoryReadInput) -> ToolResult:
+    async def execute_async(self, ctx: ToolContext, args: MemoryReadInput) -> ToolResult:
         from backend.research_agent.memory.manager import build_memory_context_bundle
         from backend.research_agent.rag.query_rewrite import focused_memory_observation_text
 
         query = args.query or ctx.request.user_query
-        bundle = build_memory_context_bundle(
+        bundle = await build_memory_context_bundle(
             ctx.db,
             ctx.request.project_id,
             ctx.request.session_id,

@@ -40,17 +40,17 @@ class LocalRagSearchTool(Tool[LocalRagSearchInput]):
     tags = ("rag", "citation", "literature")
     intent = "project_evidence_lookup"
 
-    def execute(self, ctx: ToolContext, args: LocalRagSearchInput) -> ToolResult:
-        return search_local_knowledge(ctx, args.query, tool_name=self.name)
+    async def execute_async(self, ctx: ToolContext, args: LocalRagSearchInput) -> ToolResult:
+        return await search_local_knowledge(ctx, args.query, tool_name=self.name)
 
 
-def search_local_knowledge(
+async def search_local_knowledge(
     ctx: ToolContext,
     query: str,
     *,
     tool_name: str = "local_rag_search",
 ) -> ToolResult:
-    from backend.research_agent.actions.services import resolve_assets
+    from backend.research_agent.assets.operations import resolve_assets
     from backend.research_agent.rag.query_rewrite import (
         build_query_rewrite,
         query_rewrite_search_queries,
@@ -60,7 +60,7 @@ def search_local_knowledge(
     from backend.research_agent.rag.text import compact_text
 
     normalized_query = compact_text(query or ctx.request.user_query, 240)
-    assets = resolve_assets(ctx.db)
+    assets = await resolve_assets(ctx.db)
     query_rewrite = build_query_rewrite(normalized_query, normalized_query)
     search_queries = query_rewrite_search_queries(query_rewrite)
     retrieval = hybrid_retrieve(

@@ -41,11 +41,12 @@ class MemoryWriteTool(Tool[MemoryWriteInput]):
     tags = ("memory", "write", "side-effect")
     intent = "memory_write"
 
-    def execute(self, ctx: ToolContext, args: MemoryWriteInput) -> ToolResult:
-        from backend.research_agent.actions import services as svc
+    async def execute_async(self, ctx: ToolContext, args: MemoryWriteInput) -> ToolResult:
+        from backend.research_agent.memory.store import MemoryStore
+        from backend.research_agent.utils.ids import make_id
 
         item = WorkingMemoryItem(
-            id=svc.make_id("wm"),
+            id=make_id("wm"),
             project_id=ctx.request.project_id,
             session_id=ctx.request.session_id,
             sequence_id=ctx.request.sequence_id,
@@ -55,8 +56,7 @@ class MemoryWriteTool(Tool[MemoryWriteInput]):
             source="agent_tool",
             meta_payload={"kind": "agent_memory_write"},
         )
-        ctx.db.add(item)
-        ctx.db.flush()
+        await MemoryStore(ctx.db).add_working(item)
         return ToolResult(
             tool_name=self.name,
             summary=f"写入工作记忆：{args.key}",

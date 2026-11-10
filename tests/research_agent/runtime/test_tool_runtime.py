@@ -9,7 +9,6 @@ os.environ["LLM_API_KEY"] = ""
 
 import pytest
 
-from backend.research_agent.agent.tools import agent_tool_registry
 from backend.research_agent.runtime.bootstrap import build_tool_registry
 from backend.research_agent.runtime.errors import ToolInputError
 from backend.research_agent.runtime.providers import OpenAICompatibleProvider
@@ -22,6 +21,7 @@ EXPECTED_TOOLS = {
     "memory_read",
     "memory_write",
     "public_web_search",
+    "read_file",
     "todo_create",
     "todo_list",
     "weather_lookup",
@@ -32,22 +32,16 @@ def test_runtime_registry_contains_every_tool() -> None:
     names = {tool.name for tool in build_tool_registry().list_tools()}
 
     assert names == EXPECTED_TOOLS
-    assert set(agent_tool_registry()) == EXPECTED_TOOLS
 
 
 def test_agent_catalog_uses_pydantic_json_schema() -> None:
-    calculator = agent_tool_registry()["calculator"]
+    calculator = build_tool_registry().get("calculator")
+    schema = calculator.input_schema()
 
-    assert calculator.input_schema["type"] == "object"
-    assert calculator.input_schema["additionalProperties"] is False
-    assert "expression" in calculator.input_schema["properties"]
-    assert calculator.input_schema["required"] == ["expression"]
-
-
-def test_every_tool_is_grouped_under_a_skill() -> None:
-    specs = agent_tool_registry()
-
-    assert all(spec.skill for spec in specs.values())
+    assert schema["type"] == "object"
+    assert schema["additionalProperties"] is False
+    assert "expression" in schema["properties"]
+    assert schema["required"] == ["expression"]
 
 
 def test_extra_arguments_are_rejected() -> None:

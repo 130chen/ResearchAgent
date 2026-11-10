@@ -43,13 +43,13 @@ class TodoCreateTool(Tool[TodoCreateInput]):
     tags = ("todo", "side-effect")
     intent = "todo_create"
 
-    def execute(self, ctx: ToolContext, args: TodoCreateInput) -> ToolResult:
+    async def execute_async(self, ctx: ToolContext, args: TodoCreateInput) -> ToolResult:
         from backend.research_agent.actions.todos import create_todo
 
         title = " ".join((args.title or ctx.request.user_query).split())[:160].strip()
         if not title:
             raise ValueError("TODO 标题不能为空")
-        todo = create_todo(
+        todo = await create_todo(
             ctx.db,
             ctx.request.project_id,
             TodoCreate(

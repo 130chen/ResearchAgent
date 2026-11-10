@@ -54,6 +54,10 @@ dependencies = [
     "fastapi>=0.115.0,<1.0.0",
     "uvicorn[standard]>=0.30.0,<1.0.0",
     "sqlalchemy>=2.0.36,<3.0.0",
+    "greenlet>=3.0.0,<4.0.0",
+    "aiosqlite>=0.20.0,<1.0.0",
+    "asyncmy>=0.2.9,<1.0.0",
+    "pymysql>=1.1.1,<2.0.0",
     "python-multipart>=0.0.20,<1.0.0",
     "numpy>=1.26.0,<3.0.0",
 ]

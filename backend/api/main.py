@@ -7,10 +7,10 @@ import logging
 from pathlib import Path
 from time import perf_counter
 
-from fastapi import BackgroundTasks, Depends, FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, Response, StreamingResponse
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
 
 try:
     from api import bootstrap as _bootstrap
@@ -60,25 +60,23 @@ from backend.research_agent.actions.projects import (
     update_project,
     update_session,
 )
-from backend.research_agent.actions.research import (
-    create_agent_and_run,
-    stream_agent_events,
-)
+from backend.research_agent.agent.loop import run_agent
 from backend.research_agent.actions.todos import (
     create_todo,
     delete_todo,
     list_todos,
     update_todo,
 )
-from backend.research_agent.actions.services import (
+from backend.research_agent.assets.upload.operations import (
     complete_resumable_asset_upload,
-    get_run,
-    list_memory,
-    list_session_runs,
-    run_long_term_memory_maintenance,
     init_resumable_asset_upload,
     resumable_upload_status,
     upload_resumable_asset_chunk,
+)
+from backend.research_agent.actions.services import (
+    get_run,
+    list_memory,
+    list_session_runs,
 )
 from backend.research_agent.rag.vector_store import ensure_vector_store
 from backend.research_agent.mcp.manager import MCPManager
@@ -97,7 +95,7 @@ def format_file_size(size: int) -> str:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    init_db()
+    await init_db()
     ensure_vector_store()
     ensure_semantic_memory_store()
 
@@ -162,7 +160,7 @@ async def healthz() -> dict[str, object]:
         "time_utc": datetime.now(timezone.utc).isoformat(),
         "dependencies": {
             "database": {
-                "driver": "mysql+pymysql" if settings.resolved_database_url.startswith("mysql") else "sqlite",
+                "driver": "mysql+asyncmy" if settings.resolved_database_url.startswith("mysql") else "sqlite+aiosqlite",
                 "host": settings.mysql_host,
                 "port": settings.mysql_port,
                 "name": settings.mysql_database,
@@ -175,44 +173,44 @@ async def healthz() -> dict[str, object]:
 
 
 @app.get("/api/v1/projects", response_model=list[ProjectResponse])
-async def list_projects_endpoint(db: Session = Depends(get_db)) -> list[ProjectResponse]:
-    return list_projects(db)
+async def list_projects_endpoint(db: AsyncSession = Depends(get_db)) -> list[ProjectResponse]:
+    return await list_projects(db)
 
 
 @app.post("/api/v1/projects", response_model=ProjectResponse)
-async def create_project_endpoint(payload: ProjectCreate, db: Session = Depends(get_db)) -> ProjectResponse:
-    return create_project(db, payload)
+async def create_project_endpoint(payload: ProjectCreate, db: AsyncSession = Depends(get_db)) -> ProjectResponse:
+    return await create_project(db, payload)
 
 
 @app.get("/api/v1/projects/{project_id}", response_model=ProjectResponse)
-async def get_project_endpoint(project_id: str, db: Session = Depends(get_db)) -> ProjectResponse:
+async def get_project_endpoint(project_id: str, db: AsyncSession = Depends(get_db)) -> ProjectResponse:
     try:
-        return project_to_response(db, get_project(db, project_id))
+        return await project_to_response(db, await get_project(db, project_id))
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
 @app.patch("/api/v1/projects/{project_id}", response_model=ProjectResponse)
-async def update_project_endpoint(project_id: str, payload: ProjectUpdate, db: Session = Depends(get_db)) -> ProjectResponse:
+async def update_project_endpoint(project_id: str, payload: ProjectUpdate, db: AsyncSession = Depends(get_db)) -> ProjectResponse:
     try:
-        return update_project(db, project_id, payload)
+        return await update_project(db, project_id, payload)
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
 @app.delete("/api/v1/projects/{project_id}")
-async def delete_project_endpoint(project_id: str, db: Session = Depends(get_db)) -> dict[str, str]:
+async def delete_project_endpoint(project_id: str, db: AsyncSession = Depends(get_db)) -> dict[str, str]:
     try:
-        delete_project(db, project_id)
+        await delete_project(db, project_id)
         return {"status": "deleted"}
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
 @app.get("/api/v1/projects/{project_id}/sessions", response_model=list[ChatSessionResponse])
-async def list_sessions_endpoint(project_id: str, db: Session = Depends(get_db)) -> list[ChatSessionResponse]:
+async def list_sessions_endpoint(project_id: str, db: AsyncSession = Depends(get_db)) -> list[ChatSessionResponse]:
     try:
-        return list_sessions(db, project_id)
+        return await list_sessions(db, project_id)
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
@@ -221,10 +219,10 @@ async def list_sessions_endpoint(project_id: str, db: Session = Depends(get_db))
 async def create_session_endpoint(
     project_id: str,
     payload: ChatSessionCreate,
-    db: Session = Depends(get_db),
+    db: AsyncSession = Depends(get_db),
 ) -> ChatSessionResponse:
     try:
-        return create_session(db, project_id, payload)
+        return await create_session(db, project_id, payload)
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
@@ -233,18 +231,18 @@ async def create_session_endpoint(
 async def update_session_endpoint(
     session_id: str,
     payload: ChatSessionUpdate,
-    db: Session = Depends(get_db),
+    db: AsyncSession = Depends(get_db),
 ) -> ChatSessionResponse:
     try:
-        return update_session(db, session_id, payload)
+        return await update_session(db, session_id, payload)
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
 @app.delete("/api/v1/projects/{project_id}/sessions/{session_id}")
-async def delete_session_endpoint(project_id: str, session_id: str, db: Session = Depends(get_db)) -> dict[str, str]:
+async def delete_session_endpoint(project_id: str, session_id: str, db: AsyncSession = Depends(get_db)) -> dict[str, str]:
     try:
-        delete_session(db, project_id, session_id)
+        await delete_session(db, project_id, session_id)
         return {"status": "deleted"}
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
@@ -257,12 +255,42 @@ async def delete_session_endpoint(project_id: str, session_id: str, db: Session 
 async def list_session_runs_endpoint(
     project_id: str,
     session_id: str,
-    db: Session = Depends(get_db),
+    db: AsyncSession = Depends(get_db),
 ) -> list[ResearchRunDetailResponse]:
     try:
-        return list_session_runs(db, project_id, session_id)
+        return await list_session_runs(db, project_id, session_id)
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+async def _complete_run(
+    db: AsyncSession,
+    project_id: str,
+    session_id: str,
+    payload: ResearchTurnRequest,
+) -> ResearchRunDetailResponse:
+    """Collect the final run from the single agent entry.
+
+    No second lifecycle here: this only consumes ``run_agent`` events until the
+    terminal ``complete`` event, which the agent emits after it has written
+    memory, persisted the run and started long-term maintenance.
+    """
+
+    request = TurnScopedRequest(
+        project_id=project_id,
+        session_id=session_id,
+        sequence_id=payload.sequence_id,
+        user_query=payload.user_query,
+        asset_ids=payload.asset_ids,
+        todo_id=payload.todo_id,
+    )
+    run_payload: dict[str, object] | None = None
+    async for event in run_agent(db, request):
+        if event.get("type") == "complete":
+            run_payload = event.get("run")
+    if run_payload is None:
+        raise RuntimeError("Agent turn finished without a complete event")
+    return ResearchRunDetailResponse.model_validate(run_payload)
 
 
 @app.post(
@@ -273,13 +301,10 @@ async def create_and_run_endpoint(
     project_id: str,
     session_id: str,
     payload: ResearchTurnRequest,
-    background_tasks: BackgroundTasks,
-    db: Session = Depends(get_db),
+    db: AsyncSession = Depends(get_db),
 ) -> ResearchRunDetailResponse:
     try:
-        result = await create_agent_and_run(db, project_id, session_id, payload)
-        background_tasks.add_task(run_long_term_memory_maintenance, project_id, session_id, payload.sequence_id)
-        return result
+        return await _complete_run(db, project_id, session_id, payload)
     except ValueError as exc:
         detail = str(exc)
         status_code = 404 if "not found" in detail.lower() else 400
@@ -291,7 +316,7 @@ async def create_and_run_stream_endpoint(
     project_id: str,
     session_id: str,
     payload: ResearchTurnRequest,
-    db: Session = Depends(get_db),
+    db: AsyncSession = Depends(get_db),
 ) -> StreamingResponse:
     request_payload = {
         "project_id": project_id,
@@ -304,8 +329,7 @@ async def create_and_run_stream_endpoint(
 
     async def event_stream():
         try:
-            #stream_agent_events是
-            async for event in stream_agent_events(
+            async for event in run_agent(
                 db,
                 TurnScopedRequest.model_validate(request_payload),
             ):
@@ -330,13 +354,10 @@ async def create_agent_and_run_endpoint(
     project_id: str,
     session_id: str,
     payload: ResearchTurnRequest,
-    background_tasks: BackgroundTasks,
-    db: Session = Depends(get_db),
+    db: AsyncSession = Depends(get_db),
 ) -> ResearchRunDetailResponse:
     try:
-        result = await create_agent_and_run(db, project_id, session_id, payload)
-        background_tasks.add_task(run_long_term_memory_maintenance, project_id, session_id, payload.sequence_id)
-        return result
+        return await _complete_run(db, project_id, session_id, payload)
     except ValueError as exc:
         detail = str(exc)
         status_code = 404 if "not found" in detail.lower() else 400
@@ -348,7 +369,7 @@ async def create_agent_and_run_stream_endpoint(
     project_id: str,
     session_id: str,
     payload: ResearchTurnRequest,
-    db: Session = Depends(get_db),
+    db: AsyncSession = Depends(get_db),
 ) -> StreamingResponse:
     request_payload = {
         "project_id": project_id,
@@ -361,7 +382,7 @@ async def create_agent_and_run_stream_endpoint(
 
     async def event_stream():
         try:
-            async for event in stream_agent_events(
+            async for event in run_agent(
                 db,
                 TurnScopedRequest.model_validate(request_payload),
             ):
@@ -379,30 +400,30 @@ async def create_agent_and_run_stream_endpoint(
 
 
 @app.get("/api/v1/runs/{run_id}", response_model=ResearchRunDetailResponse)
-async def get_run_endpoint(run_id: str, db: Session = Depends(get_db)) -> ResearchRunDetailResponse:
+async def get_run_endpoint(run_id: str, db: AsyncSession = Depends(get_db)) -> ResearchRunDetailResponse:
     try:
-        return get_run(db, run_id)
+        return await get_run(db, run_id)
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
 @app.get("/api/v1/assets", response_model=list[AssetResponse])
-async def list_assets_endpoint(db: Session = Depends(get_db)) -> list[AssetResponse]:
-    return list_assets(db)
+async def list_assets_endpoint(db: AsyncSession = Depends(get_db)) -> list[AssetResponse]:
+    return await list_assets(db)
 
 
 @app.post("/api/v1/assets", response_model=AssetResponse)
-async def create_asset_endpoint(payload: AssetCreate, db: Session = Depends(get_db)) -> AssetResponse:
-    return create_asset(db, payload)
+async def create_asset_endpoint(payload: AssetCreate, db: AsyncSession = Depends(get_db)) -> AssetResponse:
+    return await create_asset(db, payload)
 
 
 @app.post("/api/v1/assets/uploads/init", response_model=ResumableUploadStatusResponse)
 async def init_resumable_asset_upload_endpoint(
     payload: ResumableUploadInitRequest,
-    db: Session = Depends(get_db),
+    db: AsyncSession = Depends(get_db),
 ) -> ResumableUploadStatusResponse:
     try:
-        return init_resumable_asset_upload(db, payload)
+        return await init_resumable_asset_upload(db, payload)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
@@ -410,10 +431,10 @@ async def init_resumable_asset_upload_endpoint(
 @app.get("/api/v1/assets/uploads/{upload_id}/status", response_model=ResumableUploadStatusResponse)
 async def resumable_asset_upload_status_endpoint(
     upload_id: str,
-    db: Session = Depends(get_db),
+    db: AsyncSession = Depends(get_db),
 ) -> ResumableUploadStatusResponse:
     try:
-        return resumable_upload_status(db, upload_id)
+        return await resumable_upload_status(db, upload_id)
     except ValueError as exc:
         detail = str(exc)
         status_code = 404 if "not found" in detail.lower() else 400
@@ -425,13 +446,13 @@ async def upload_resumable_asset_chunk_endpoint(
     upload_id: str,
     chunk_index: int = Form(...),
     chunk: UploadFile = File(...),
-    db: Session = Depends(get_db),
+    db: AsyncSession = Depends(get_db),
 ) -> ResumableUploadStatusResponse:
     try:
         data = await chunk.read()
         if not data:
             raise ValueError("Chunk is empty")
-        return upload_resumable_asset_chunk(
+        return await upload_resumable_asset_chunk(
             db,
             upload_id,
             chunk_index=chunk_index,
@@ -448,10 +469,10 @@ async def upload_resumable_asset_chunk_endpoint(
 async def complete_resumable_asset_upload_endpoint(
     upload_id: str,
     payload: ResumableUploadCompleteRequest,
-    db: Session = Depends(get_db),
+    db: AsyncSession = Depends(get_db),
 ) -> ResumableUploadStatusResponse:
     try:
-        return complete_resumable_asset_upload(db, upload_id, payload)
+        return await complete_resumable_asset_upload(db, upload_id, payload)
     except ValueError as exc:
         detail = str(exc)
         status_code = 404 if "not found" in detail.lower() else 400
@@ -463,7 +484,7 @@ async def upload_asset_file_endpoint(
     file: UploadFile = File(...),
     title: str | None = Form(default=None),
     asset_type: str | None = Form(default=None),
-    db: Session = Depends(get_db),
+    db: AsyncSession = Depends(get_db),
 ) -> AssetResponse:
     filename = file.filename or "upload"
     started_at = perf_counter()
@@ -498,7 +519,7 @@ async def upload_asset_file_endpoint(
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     parse_elapsed_ms = (perf_counter() - parse_started_at) * 1000
     save_started_at = perf_counter()
-    asset = create_asset(
+    asset = await create_asset(
         db,
         AssetCreate(
             title=parsed.title,
@@ -524,59 +545,59 @@ async def upload_asset_file_endpoint(
 
 
 @app.patch("/api/v1/assets/{asset_id}", response_model=AssetResponse)
-async def update_asset_endpoint(asset_id: str, payload: AssetUpdate, db: Session = Depends(get_db)) -> AssetResponse:
+async def update_asset_endpoint(asset_id: str, payload: AssetUpdate, db: AsyncSession = Depends(get_db)) -> AssetResponse:
     try:
-        return update_asset(db, asset_id, payload)
+        return await update_asset(db, asset_id, payload)
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
 @app.delete("/api/v1/assets/{asset_id}")
-async def delete_asset_endpoint(asset_id: str, db: Session = Depends(get_db)) -> dict[str, str]:
+async def delete_asset_endpoint(asset_id: str, db: AsyncSession = Depends(get_db)) -> dict[str, str]:
     try:
-        delete_asset(db, asset_id)
+        await delete_asset(db, asset_id)
         return {"status": "deleted"}
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
 @app.get("/api/v1/projects/{project_id}/todos", response_model=list[TodoResponse])
-async def list_todos_endpoint(project_id: str, db: Session = Depends(get_db)) -> list[TodoResponse]:
+async def list_todos_endpoint(project_id: str, db: AsyncSession = Depends(get_db)) -> list[TodoResponse]:
     try:
-        return list_todos(db, project_id)
+        return await list_todos(db, project_id)
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
 @app.post("/api/v1/projects/{project_id}/todos", response_model=TodoResponse)
-async def create_todo_endpoint(project_id: str, payload: TodoCreate, db: Session = Depends(get_db)) -> TodoResponse:
+async def create_todo_endpoint(project_id: str, payload: TodoCreate, db: AsyncSession = Depends(get_db)) -> TodoResponse:
     try:
-        return create_todo(db, project_id, payload)
+        return await create_todo(db, project_id, payload)
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
 @app.patch("/api/v1/todos/{todo_id}", response_model=TodoResponse)
-async def update_todo_endpoint(todo_id: str, payload: TodoUpdate, db: Session = Depends(get_db)) -> TodoResponse:
+async def update_todo_endpoint(todo_id: str, payload: TodoUpdate, db: AsyncSession = Depends(get_db)) -> TodoResponse:
     try:
-        return update_todo(db, todo_id, payload)
+        return await update_todo(db, todo_id, payload)
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
 @app.delete("/api/v1/todos/{todo_id}")
-async def delete_todo_endpoint(todo_id: str, db: Session = Depends(get_db)) -> dict[str, str]:
+async def delete_todo_endpoint(todo_id: str, db: AsyncSession = Depends(get_db)) -> dict[str, str]:
     try:
-        delete_todo(db, todo_id)
+        await delete_todo(db, todo_id)
         return {"status": "deleted"}
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
 @app.get("/api/v1/projects/{project_id}/memory", response_model=list[MemoryRecordResponse])
-async def list_memory_endpoint(project_id: str, db: Session = Depends(get_db)) -> list[MemoryRecordResponse]:
+async def list_memory_endpoint(project_id: str, db: AsyncSession = Depends(get_db)) -> list[MemoryRecordResponse]:
     try:
-        return list_memory(db, project_id)
+        return await list_memory(db, project_id)
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
