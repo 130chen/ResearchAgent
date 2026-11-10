@@ -15,8 +15,6 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from backend.research_agent.actions.services import (
-    attach_answer_quality,
-    build_context,
     consolidate_memory,
     ensure_next_sequence,
     get_chat_session,
@@ -28,9 +26,11 @@ from backend.research_agent.actions.services import (
     run_to_detail,
     start_long_term_memory_maintenance,
 )
+from backend.research_agent.agent.context import ContextBuilder
 from backend.research_agent.agent.loop import execute_agent_plan
 from backend.research_agent.agent.planner import agent_plan
 from backend.research_agent.config import settings
+from backend.research_agent.rag.answering import attach_answer_quality
 from backend.research_agent.context.db_models import ResearchRun
 from backend.research_agent.context.models import (
     ConsolidateMemoryRequest,
@@ -50,7 +50,14 @@ def _prepare_agent_context(db: Session, request: TurnScopedRequest):
     todo = get_project_todo(db, project.id, request.todo_id) if request.todo_id else None
     ensure_next_sequence(session, request.sequence_id)
     assets = resolve_assets(db)
-    context = build_context(db, request, project=project, session=session, assets=assets, todo=todo)
+    context = ContextBuilder(
+        db,
+        request,
+        project=project,
+        session=session,
+        assets=assets,
+        todo=todo,
+    ).build()
     return project, session, todo, context
 
 

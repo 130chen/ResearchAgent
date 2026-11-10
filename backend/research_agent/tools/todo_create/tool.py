@@ -44,15 +44,12 @@ class TodoCreateTool(Tool[TodoCreateInput]):
     intent = "todo_create"
 
     def execute(self, ctx: ToolContext, args: TodoCreateInput) -> ToolResult:
-        from backend.research_agent.actions import services as svc
+        from backend.research_agent.actions.todos import create_todo
 
-        title = svc.compact_text(
-            args.title or svc.extract_todo_title(ctx.request.user_query),
-            160,
-        )
+        title = " ".join((args.title or ctx.request.user_query).split())[:160].strip()
         if not title:
             raise ValueError("TODO 标题不能为空")
-        todo = svc.create_todo(
+        todo = create_todo(
             ctx.db,
             ctx.request.project_id,
             TodoCreate(

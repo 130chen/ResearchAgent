@@ -33,16 +33,17 @@ class MemoryReadTool(Tool[MemoryReadInput]):
     intent = "memory_lookup"
 
     def execute(self, ctx: ToolContext, args: MemoryReadInput) -> ToolResult:
-        from backend.research_agent.actions import services as svc
+        from backend.research_agent.memory.manager import build_memory_context_bundle
+        from backend.research_agent.rag.query_rewrite import focused_memory_observation_text
 
         query = args.query or ctx.request.user_query
-        bundle = svc.build_memory_context_bundle(
+        bundle = build_memory_context_bundle(
             ctx.db,
             ctx.request.project_id,
             ctx.request.session_id,
             query,
         )
-        memory_text, match_count = svc.focused_memory_observation_text(bundle, query)
+        memory_text, match_count = focused_memory_observation_text(bundle, query)
         return ToolResult(
             tool_name=self.name,
             summary=f"读取项目分层记忆，筛出 {match_count} 条相关片段。",

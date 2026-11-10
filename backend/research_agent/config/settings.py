@@ -22,6 +22,17 @@ class Settings(BaseModel):
     host: str = os.getenv("BACKEND_HOST", "0.0.0.0")
     port: int = int(os.getenv("BACKEND_PORT", "8001"))
     data_dir: Path = Path(os.getenv("DATA_DIR", "./data/researchAgent2"))
+    # read_file 工具的工作区根；相对路径按进程工作目录解析。
+    workspace_dir: Path = Path(
+        os.getenv("WORKSPACE_DIR", os.getenv("DATA_DIR", "./data/researchAgent2"))
+    )
+    restrict_to_workspace: bool = os.getenv("RESTRICT_TO_WORKSPACE", "true").lower() in {
+        "1",
+        "true",
+        "yes",
+        "on",
+    }
+    read_file_extra_roots: list[str] = _split_csv(os.getenv("READ_FILE_EXTRA_ROOTS", ""))
     mysql_host: str = os.getenv("MYSQL_HOST", "127.0.0.1")
     mysql_port: int = int(os.getenv("MYSQL_PORT", "3306"))
     mysql_database: str = os.getenv("MYSQL_DATABASE", "agent_studio")

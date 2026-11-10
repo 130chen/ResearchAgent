@@ -30,9 +30,9 @@ class TodoListTool(Tool[TodoListInput]):
     intent = "todo_list"
 
     def execute(self, ctx: ToolContext, args: TodoListInput) -> ToolResult:
-        from backend.research_agent.actions import services as svc
+        from backend.research_agent.actions.todos import list_todos
 
-        todos = svc.list_todos(ctx.db, ctx.request.project_id)
+        todos = list_todos(ctx.db, ctx.request.project_id)
         if args.status:
             todos = [todo for todo in todos if todo.status == args.status]
         if todos:

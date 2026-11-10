@@ -50,17 +50,24 @@ def search_local_knowledge(
     *,
     tool_name: str = "local_rag_search",
 ) -> ToolResult:
-    from backend.research_agent.actions import services as svc
+    from backend.research_agent.actions.services import resolve_assets
+    from backend.research_agent.rag.query_rewrite import (
+        build_query_rewrite,
+        query_rewrite_search_queries,
+        query_rewrite_weight_map,
+    )
+    from backend.research_agent.rag.retrieval import hybrid_retrieve
+    from backend.research_agent.rag.text import compact_text
 
-    normalized_query = svc.compact_text(query or ctx.request.user_query, 240)
-    assets = svc.resolve_assets(ctx.db)
-    query_rewrite = svc.build_query_rewrite(normalized_query, normalized_query)
-    search_queries = svc.query_rewrite_search_queries(query_rewrite)
-    retrieval = svc.hybrid_retrieve(
+    normalized_query = compact_text(query or ctx.request.user_query, 240)
+    assets = resolve_assets(ctx.db)
+    query_rewrite = build_query_rewrite(normalized_query, normalized_query)
+    search_queries = query_rewrite_search_queries(query_rewrite)
+    retrieval = hybrid_retrieve(
         ctx.request.model_copy(update={"user_query": normalized_query}),
         assets=assets,
         search_queries=search_queries,
-        query_weights=svc.query_rewrite_weight_map(query_rewrite),
+        query_weights=query_rewrite_weight_map(query_rewrite),
     )
     lines = [
         f"[{item.label}] {item.title}: {item.snippet}"

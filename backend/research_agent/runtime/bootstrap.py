@@ -9,6 +9,7 @@ from backend.research_agent.tools.local_rag_search.tool import LocalRagSearchToo
 from backend.research_agent.tools.memory_read.tool import MemoryReadTool
 from backend.research_agent.tools.memory_write.tool import MemoryWriteTool
 from backend.research_agent.tools.public_web_search.tool import PublicWebSearchTool
+from backend.research_agent.tools.read_file.tool import ReadFileTool
 from backend.research_agent.tools.todo_create.tool import TodoCreateTool
 from backend.research_agent.tools.todo_list.tool import TodoListTool
 from backend.research_agent.tools.weather_lookup.tool import WeatherLookupTool
@@ -29,6 +30,7 @@ def build_tool_registry() -> ToolRegistry:
     registry.register(MemoryReadTool())
     registry.register(MemoryWriteTool())
     registry.register(PublicWebSearchTool())
+    registry.register(ReadFileTool())
     registry.register(TodoCreateTool())
     registry.register(TodoListTool())
     registry.register(WeatherLookupTool())

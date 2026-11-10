@@ -14,17 +14,17 @@ os.environ["LLM_API_KEY"] = ""
 from backend.research_agent.context.db_models import Asset  # noqa: E402
 from backend.research_agent.context.models import TurnScopedRequest  # noqa: E402
 from backend.research_agent.config import settings  # noqa: E402
-from backend.research_agent.actions.services import (  # noqa: E402
+from backend.research_agent.rag.query_rewrite import (  # noqa: E402
     build_query_rewrite,
-    hybrid_retrieve,
     hyde_document_query,
     infer_query_rewrite_intent,
     lexical_keyword_query,
     planned_search_queries,
-    query_rewrite_weight_map,
     query_rewrite_search_queries,
+    query_rewrite_weight_map,
     step_back_query,
 )
+from backend.research_agent.rag.retrieval import hybrid_retrieve  # noqa: E402
 from backend.research_agent.rag.vector_store import reset_vector_store  # noqa: E402
 
 

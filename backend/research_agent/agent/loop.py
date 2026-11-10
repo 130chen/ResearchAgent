@@ -8,6 +8,8 @@ from typing import Any, Callable
 import httpx
 from sqlalchemy.orm import Session
 
+from backend.research_agent.actions.services import append_agent_evidence
+from backend.research_agent.agent.context import ContextBuilder
 from backend.research_agent.agent.planner import agent_plan
 from backend.research_agent.config import settings
 from backend.research_agent.context.models import (
@@ -19,6 +21,13 @@ from backend.research_agent.context.models import (
     RetrieveResponse,
     TurnScopedRequest,
 )
+from backend.research_agent.rag.answering import (
+    agent_should_use_direct_llm_fallback,
+    citations_from_evidence,
+    synthesize_agent_answer,
+    try_direct_llm_answer,
+)
+from backend.research_agent.rag.pipeline import mark_tasks_completed
 from backend.research_agent.runtime.bootstrap import get_tool_registry
 from backend.research_agent.runtime.contracts import ToolContext, ToolResult
 from backend.research_agent.runtime.errors import ToolError
@@ -31,22 +40,10 @@ _TOOL_OUTPUT_LIMIT = 4000
 _HISTORY_CONTENT_LIMIT = 1200
 
 
-def _system_prompt() -> str:
-    return (
-        "你是 Research Copilot 的多步研究 Agent。"
-        "你可以调用提供的工具获取信息或执行操作。"
-        "需要外部信息或需要产生副作用时，调用合适的工具；"
-        "信息已经足够时，直接用自然语言回答，不要调用工具。"
-        "只依据工具结果和给定上下文回答，不要编造工具结果。"
-        "工具失败时，可以根据错误信息调整参数或换一种做法。"
-    )
+def _preview(text: str, limit: int) -> str:
+    """Whitespace-collapsed prefix, empty when there is nothing to show."""
 
-
-def _user_prompt(request: TurnScopedRequest, context: BuildContextResponse) -> str:
-    return (
-        f"用户问题：{request.user_query}\n\n"
-        f"项目上下文：\n{context.packed_context[:3000]}"
-    )
+    return " ".join(text.split())[:limit].strip()
 
 
 def _serialize_success(result: ToolResult) -> str:
@@ -77,8 +74,6 @@ async def execute_agent_plan(
     on_step: Callable[[PlanExecutionStep], None] | None = None,
     provider: ChatProvider | None = None,
 ) -> tuple[PlanTasksResponse, RetrieveResponse, AnswerResponse]:
-    from backend.research_agent.actions import services as svc
-
     registry = get_tool_registry()
     tools = registry.list_tools()
     chat = provider or OpenAICompatibleProvider(
@@ -101,10 +96,7 @@ async def execute_agent_plan(
             ),
         }
     )
-    messages: list[dict[str, Any]] = [
-        {"role": "system", "content": _system_prompt()},
-        {"role": "user", "content": _user_prompt(request, context)},
-    ]
+    messages: list[dict[str, Any]] = ContextBuilder.messages(request, context)
     trace: list[PlanExecutionStep] = []
     history: list[dict[str, object]] = []
     evidence_items: list[EvidenceItem] = []
@@ -117,6 +109,7 @@ async def execute_agent_plan(
 
     for step_number in range(1, max(settings.agent_max_steps, 1) + 1):
         try:
+            #调用llm
             turn = await chat.complete(messages, provider_tools)
         except (httpx.HTTPError, KeyError, TypeError, ValueError) as exc:
             logger.warning(
@@ -135,7 +128,7 @@ async def execute_agent_plan(
                     title="Agent final answer",
                     action="agent_final",
                     summary=(
-                        svc.compact_text(final_text, 260)
+                        _preview(final_text, 260)
                         or "Agent 决定结束并生成最终回答。"
                     ),
                     evidence_labels=[item.label for item in evidence_items],
@@ -208,7 +201,7 @@ async def execute_agent_plan(
                     }
                     tool_message_content = _serialize_error(exc)
                 else:
-                    evidence_items = svc.append_agent_evidence(
+                    evidence_items = append_agent_evidence(
                         evidence_items,
                         result.evidence_items,
                     )
@@ -242,7 +235,7 @@ async def execute_agent_plan(
                     action="agent_observation",
                     summary=(
                         f"{observation_summary} "
-                        f"{svc.compact_text(observation_content, 220)}"
+                        f"{_preview(observation_content, 220)}"
                     ),
                     status=observation_status,
                     evidence_labels=[item.label for item in evidence_items],
@@ -251,7 +244,7 @@ async def execute_agent_plan(
 
     if not final_text.strip():
         final_text, synthesized = await asyncio.to_thread(
-            svc.synthesize_agent_answer,
+            synthesize_agent_answer,
             request,
             mode="agent_native_tool",
             final_text="",
@@ -268,7 +261,7 @@ async def execute_agent_plan(
                     else "Agent final fallback"
                 ),
                 action="agent_final",
-                summary=svc.compact_text(final_text, 260),
+                summary=_preview(final_text, 260),
                 evidence_labels=[item.label for item in evidence_items],
             )
         )
@@ -282,13 +275,13 @@ async def execute_agent_plan(
     )
     answer_text = final_text.strip()
     direct_fallback_used = False
-    if svc.agent_should_use_direct_llm_fallback(
+    if agent_should_use_direct_llm_fallback(
         answer_text,
         history,
         evidence_items,
     ):
         fallback = await asyncio.to_thread(
-            svc.try_direct_llm_answer,
+            try_direct_llm_answer,
             request,
             reason="agent native tools did not produce usable evidence or answer",
             packed_context=context.packed_context,
@@ -303,7 +296,7 @@ async def execute_agent_plan(
                     task_id="task-3",
                     title="Agent direct LLM fallback",
                     action="agent_final",
-                    summary=svc.compact_text(answer_text, 260),
+                    summary=_preview(answer_text, 260),
                     evidence_labels=[],
                 )
             )
@@ -316,12 +309,12 @@ async def execute_agent_plan(
         citations=(
             []
             if direct_fallback_used
-            else svc.citations_from_evidence(evidence_items)
+            else citations_from_evidence(evidence_items)
         ),
     )
     plan = plan.model_copy(
         update={
-            "tasks": svc.mark_tasks_completed(plan.tasks),
+            "tasks": mark_tasks_completed(plan.tasks),
             "execution_trace": trace,
             "solver_summary": (
                 f"Agent 完成 {len([item for item in history if item.get('kind') == 'action'])} 个决策步骤，"
