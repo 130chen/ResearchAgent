@@ -184,8 +184,14 @@ def pdf_document_from_pypdf(raw: bytes, *, title: str, filename: str) -> str:
     return collapse_blank_lines(f"# {title}\n\n来源文件：{filename}\n\n" + "\n\n".join(pages))
 
 
+
 def pdf_document(raw: bytes, *, title: str, filename: str) -> str:
+    """按配置顺序尝试不同的 PDF 解析器，返回 Markdown 格式的文本。"""
+
+    # 记录各解析器的错误信息
     errors: list[str] = []
+
+    # 按配置的优先级依次尝试 PDF 解析器
     for provider in pdf_parser_order():
         try:
             if provider == "grobid":
@@ -194,11 +200,20 @@ def pdf_document(raw: bytes, *, title: str, filename: str) -> str:
                 return pdf_document_from_docling(raw, title=title, filename=filename)
             if provider == "pypdf":
                 return pdf_document_from_pypdf(raw, title=title, filename=filename)
+
         except Exception as exc:
+            # 记录当前解析器的异常类型和错误信息
             errors.append(f"{provider}: {type(exc).__name__}: {exc}")
+
+            # 如果用户明确指定该解析器，失败后直接抛出异常，不进行降级
             if settings.pdf_parser_provider.strip().lower() == provider:
                 raise ValueError(f"PDF parser failed ({errors[-1]})") from exc
-    raise ValueError("PDF 中没有可提取的文本" + (f"; parser errors: {' | '.join(errors)}" if errors else ""))
+
+    # 所有解析器均未成功，抛出异常并附带错误信息
+    raise ValueError(
+        "PDF 中没有可提取的文本"
+        + (f"; parser errors: {' | '.join(errors)}" if errors else "")
+    )
 
 
 def slugify(text: str) -> str:
@@ -367,9 +382,14 @@ def merge_text_spans(spans: list[TextSpan], max_tokens: int, overlap_tokens: int
     return [chunk for chunk in chunks if chunk.text]
 
 
+
 def markdown_sections(text: str) -> list[DocumentSection]:
+    """按 Markdown 标题划分章节，保留多级标题路径和页码信息。"""
+
     lines = normalize_newlines(text).splitlines()
     sections: list[DocumentSection] = []
+
+    # 维护标题层级，例如 {1: "第一章", 2: "系统架构"}
     heading_stack: dict[int, str] = {}
     current_heading = "正文"
     current_lines: list[str] = []
@@ -377,6 +397,7 @@ def markdown_sections(text: str) -> list[DocumentSection]:
     current_pages: list[int] = []
 
     def flush() -> None:
+        """将当前章节的文本和页码信息保存为 DocumentSection。"""
         body = "\n".join(current_lines).strip()
         if body:
             pages = current_pages or ([active_page] if active_page else [])
@@ -391,50 +412,79 @@ def markdown_sections(text: str) -> list[DocumentSection]:
 
     for raw_line in lines:
         stripped = raw_line.strip()
+
+        # 识别 PDF 转换后的页码标记，更新当前页码
         page_match = PAGE_MARKER_RE.match(stripped)
         if page_match:
             active_page = int(page_match.group(1))
             current_lines.append(raw_line)
             continue
+
+        # 识别 Markdown 标题（#、##、### 等）
         match = HEADING_RE.match(stripped)
         if match:
+            # 遇到新标题时，先保存上一章节
             flush()
             current_lines = []
             current_pages = []
+
+            # 更新标题层级，并移除比当前标题更深的旧层级
             level = len(match.group(1))
             heading_stack[level] = match.group(2).strip()
             for key in list(heading_stack):
                 if key > level:
                     del heading_stack[key]
-            current_heading = " / ".join(heading_stack[index] for index in sorted(heading_stack))
+
+            # 拼接完整标题路径，例如 "第一章 / 系统架构 / 数据库"
+            current_heading = " / ".join(
+                heading_stack[index] for index in sorted(heading_stack)
+            )
             continue
+
+        # 普通文本加入当前章节，并记录其所在页码
         current_lines.append(raw_line)
         if active_page and stripped:
             current_pages.append(active_page)
+
+    # 保存最后一个章节
     flush()
+
+    # 如果没有生成有效章节，则将整个文本作为“正文”
     return sections or [DocumentSection("正文", text.strip())]
+
 
 
 def numbered_chunk_id(asset_id: str, level: str, index: int) -> str:
     return f"{asset_id}-{level}-{index:05d}"
 
 
+
 def build_asset_chunks(asset: Any) -> list[ChunkRecord]:
+    """将 Asset 按 Markdown 章节进行父子分块，返回所有 ChunkRecord。"""
+
     chunks: list[ChunkRecord] = []
     parent_index = 0
     child_index = 0
+
+    # 按 Markdown 标题拆分章节——标题分割
     for section in markdown_sections(str(asset.content)):
         section_slug = slugify(section.heading)
         source_path = f"/assets/{asset.id}#{section_slug}" if section.heading != "正文" else f"/assets/{asset.id}"
+
+        # 将章节内容按句子切分，再合并为较大的父块（无重叠）
         parent_spans = merge_text_spans(
             split_sentence_spans(section.body),
             settings.asset_parent_chunk_tokens,
             overlap_tokens=0,
         )
+
         for parent_span in parent_spans:
             parent_index += 1
+
+            # 为父块生成唯一 ID，并保留章节信息
             parent_id = numbered_chunk_id(str(asset.id), "parent", parent_index)
             parent_title = str(asset.title) if section.heading == "正文" else f"{asset.title} · {section.heading}"
+
             parent = ChunkRecord(
                 asset_id=str(asset.id),
                 chunk_id=parent_id,
@@ -450,13 +500,18 @@ def build_asset_chunks(asset: Any) -> list[ChunkRecord]:
                 token_count=token_count(parent_span.text),
             )
             chunks.append(parent)
+
+            # 在父块内部进一步生成较小的子块，子块之间允许 Token 重叠
             child_spans = merge_text_spans(
                 list(parent_span.spans),
                 settings.asset_child_chunk_tokens,
                 settings.asset_child_chunk_overlap_tokens,
             )
+
             for child_span in child_spans:
                 child_index += 1
+
+                # 子块通过 parent_id 关联所属父块
                 chunks.append(
                     ChunkRecord(
                         asset_id=str(asset.id),
@@ -473,6 +528,8 @@ def build_asset_chunks(asset: Any) -> list[ChunkRecord]:
                         token_count=token_count(child_span.text),
                     )
                 )
+
+    # 同时返回父块和子块
     return chunks
 
 

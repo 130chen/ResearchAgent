@@ -20,7 +20,7 @@ async def list_assets(db: AsyncSession) -> list[AssetResponse]:
     assets = (await db.scalars(select(Asset).order_by(desc(Asset.updated_at)))).all()
     return [asset_to_response(asset) for asset in assets]
 
-
+#资产入库
 async def create_asset(db: AsyncSession, payload: AssetCreate) -> AssetResponse:
     asset = Asset(
         id=make_id("asset"),

@@ -43,7 +43,7 @@ class LocalRagSearchTool(Tool[LocalRagSearchInput]):
     async def execute_async(self, ctx: ToolContext, args: LocalRagSearchInput) -> ToolResult:
         return await search_local_knowledge(ctx, args.query, tool_name=self.name)
 
-
+#实际执行的内容
 async def search_local_knowledge(
     ctx: ToolContext,
     query: str,
@@ -60,9 +60,13 @@ async def search_local_knowledge(
     from backend.research_agent.rag.text import compact_text
 
     normalized_query = compact_text(query or ctx.request.user_query, 240)
+    #拿到所有资产
     assets = await resolve_assets(ctx.db)
+    #query rewrite
     query_rewrite = build_query_rewrite(normalized_query, normalized_query)
+    #对rewrite后的query进行去重并且限制查询数量
     search_queries = query_rewrite_search_queries(query_rewrite)
+    # 混合检索
     retrieval = hybrid_retrieve(
         ctx.request.model_copy(update={"user_query": normalized_query}),
         assets=assets,

@@ -238,12 +238,20 @@ class BgeM3Embedder:
         self.model.to(self.device)
         self.model.eval()
     #文本转向量
+
     def encode(self, texts: list[str]) -> list[list[float]]:
+        """使用 BGE-M3 模型将文本批量转换为归一化的向量。"""
+
         if not texts:
             return []
+
         vectors: list[list[float]] = []
+
+        # 按配置的 batch_size 分批处理文本，避免一次性加载过多数据
         for start in range(0, len(texts), settings.embedding_batch_size):
-            batch_texts = texts[start : start + settings.embedding_batch_size]
+            batch_texts = texts[start: start + settings.embedding_batch_size]
+
+            # Tokenization：将文本转换为模型输入的 Token ID 和注意力掩码
             batch = self.tokenizer(
                 batch_texts,
                 padding=True,
@@ -251,13 +259,25 @@ class BgeM3Embedder:
                 max_length=settings.embedding_max_length,
                 return_tensors="pt",
             )
+
+            # 将模型输入移动到指定设备（CPU 或 GPU）
             batch = {key: value.to(self.device) for key, value in batch.items()}
+
+            # 关闭梯度计算，只执行模型推理，减少内存开销
             with self.torch.no_grad():
                 outputs = self.model(**batch)
+
+                # CLS Pooling：提取每条文本第一个 Token 的隐藏状态作为文本向量
                 dense = outputs.last_hidden_state[:, 0]
+
+                # L2 归一化：将向量长度归一化为 1，便于计算向量相似度
                 dense = self.torch.nn.functional.normalize(dense, p=2, dim=1)
+
+            # 将 Tensor 转换为 Python 列表，并合并当前批次的向量
             vectors.extend(dense.cpu().tolist())
+
         return vectors
+
 
 #对检索出来的候选文档重新排序
 class BgeReranker:
@@ -336,12 +356,14 @@ class QdrantVectorStore:
 
     #把文档分块写入 Qdrant
     def upsert_chunks(self, chunks: list[dict[str, str]]) -> None:
+        #确保qdrant中collection存在
         self.ensure_collection()
         chunks = searchable_chunks(chunks)
         if not chunks:
             return
+        #encode函数把chunk进行向量化
         vectors = self.embedder.encode([chunk["content"] for chunk in chunks])
-        #封装成 Qdrant point
+        #封装成 Qdrant point point是qdrant中的基本数据单元，相当于一行
         points = [
             models.PointStruct(
                 id=point_id(chunk["chunk_id"]),
@@ -350,6 +372,7 @@ class QdrantVectorStore:
             )
             for chunk, vector in zip(chunks, vectors, strict=False)
         ]
+        #实际插入操作
         self.client.upsert(collection_name=settings.qdrant_collection, points=points, wait=True)
     #删除某个资料对应的所有向量 asset_id
     def delete_asset(self, asset_id: str) -> None:
@@ -413,7 +436,7 @@ class QdrantVectorStore:
             ranked.append({**hit, "rerank_score": float(score), "score": float(score)})
         ranked.sort(key=lambda item: (item["score"], item["fusion_score"]), reverse=True)
         return ranked[:limit]
-
+    #检索
     def search(
         self,
         query: str,

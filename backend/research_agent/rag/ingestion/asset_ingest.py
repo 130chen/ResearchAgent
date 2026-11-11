@@ -85,6 +85,7 @@ def text_document(text: str, *, title: str, filename: str) -> str:
         raise ValueError("Text file is empty")
     return collapse_blank_lines(f"# {title}\n\n来源文件：{filename}\n\n{body}")
 
+#处理3种格式的文档
 
 def parse_uploaded_asset(
     *,
@@ -93,26 +94,38 @@ def parse_uploaded_asset(
     title: str | None = None,
     asset_type: str | None = None,
 ) -> ParsedAssetFile:
+    """解析上传文件，将不同格式的文件统一转换为 Markdown 文本。"""
+
+    # 获取文件后缀并校验是否为支持的格式
     suffix = Path(filename).suffix.lower()
     if suffix not in SUPPORTED_UPLOAD_EXTENSIONS:
         raise ValueError("Only .txt, .md, .markdown and .pdf files are supported")
 
+    # 确定资产标题和类型（优先使用传入值，否则根据文件名推断）
     resolved_title = uploaded_asset_title(filename, title)
     resolved_type = infer_asset_type(filename, asset_type)
+
     if suffix == ".pdf":
+        # PDF：提取文档内容并转换为 Markdown
         content = pdf_document(raw, title=resolved_title, filename=filename)
     else:
+        # TXT / Markdown：先将文件字节解码为字符串
         decoded = decode_text_content(raw)
+
+        # Markdown 保留原有结构，TXT 则包装为 Markdown 格式
         content = (
             markdown_document(decoded, title=resolved_title, filename=filename)
             if suffix in MARKDOWN_EXTENSIONS
             else text_document(decoded, title=resolved_title, filename=filename)
         )
+
+    # 返回统一的资产数据结构，供后续存储与分块使用
     return ParsedAssetFile(
         title=resolved_title,
         asset_type=resolved_type,
         content=content,
         filename=filename,
     )
+
 
 

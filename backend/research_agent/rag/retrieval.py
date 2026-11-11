@@ -74,7 +74,7 @@ def should_replan(query: str, retrieval: RetrieveResponse) -> bool:
     threshold = 0.28 if is_lookup_query(query) else 0.18
     return retrieval.evidence_items[0].score < threshold
 
-
+#混合检索
 def hybrid_retrieve(
     request: TurnScopedRequest,
     *,
@@ -87,6 +87,7 @@ def hybrid_retrieve(
     query_hits = [
         (
             search_query,
+            # 调用向量数据库执行相似度搜索
             get_vector_store().search(
                 search_query,
                 settings.retrieval_limit,
