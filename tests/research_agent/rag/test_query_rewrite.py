@@ -1,14 +1,15 @@
 ﻿from __future__ import annotations
 
+import importlib.util
 import os
+import socket
 from statistics import mean, pstdev
 
 import pytest
 
 os.environ["DATABASE_URL"] = "sqlite:///./backend/data/researchAgent2/query_rewrite_test.db"
-os.environ["VECTOR_STORE_PROVIDER"] = "stub"
-os.environ["EMBEDDING_PROVIDER"] = "stub"
-os.environ["LLM_PROVIDER"] = "stub"
+# Retrieval quality is measured on the real chain, so no provider can be stubbed here.
+# The empty key only stops anything in the import graph from calling a live LLM.
 os.environ["LLM_API_KEY"] = ""
 
 from backend.research_agent.context.db_models import Asset  # noqa: E402
@@ -25,7 +26,23 @@ from backend.research_agent.rag.query_rewrite import (  # noqa: E402
     step_back_query,
 )
 from backend.research_agent.rag.retrieval import hybrid_retrieve  # noqa: E402
-from backend.research_agent.rag.vector_store import reset_vector_store  # noqa: E402
+
+
+BENCHMARK_COLLECTION = "rag_benchmark_test"
+
+
+def real_chain_unavailable_reason() -> str | None:
+    """Explain why the real BGE-M3 + Qdrant + reranker chain cannot run, if it cannot."""
+
+    for module_name in ("qdrant_client", "torch", "transformers", "huggingface_hub"):
+        if importlib.util.find_spec(module_name) is None:
+            return f"{module_name} is not installed (pip install -e '.[research]')"
+    try:
+        with socket.create_connection((settings.qdrant_host, settings.qdrant_port), timeout=2):
+            pass
+    except OSError as exc:
+        return f"Qdrant is not reachable at {settings.qdrant_host}:{settings.qdrant_port}: {exc}"
+    return None
 
 
 def make_asset(asset_id: str, title: str, sections: list[tuple[str, str]]) -> Asset:
@@ -269,7 +286,6 @@ def evaluate_strategy(
     gold_markers: set[str],
     query_plan: tuple[list[str], dict[str, float]],
 ) -> dict:
-    reset_vector_store()
     queries, query_weights = query_plan
     retrieval = hybrid_retrieve(request_for(query), assets=assets, search_queries=queries, query_weights=query_weights)
     evidence_items = retrieval.evidence_items
@@ -373,8 +389,29 @@ def test_query_rewrite_config_switches(monkeypatch: pytest.MonkeyPatch) -> None:
     assert {"baseline_expansion", "standalone", "lexical_domain_expansion"} <= strategies
 
 
-def test_query_rewrite_benchmark_outperforms_baseline_on_semantic_communication() -> None:
-    benchmark = run_semantic_communication_benchmark()
+def test_query_rewrite_benchmark_outperforms_baseline_on_semantic_communication(monkeypatch) -> None:
+    reason = real_chain_unavailable_reason()
+    if reason is not None:
+        pytest.skip(f"real RAG chain unavailable: {reason}")
+
+    from backend.research_agent.rag.ingestion import chunk_payloads
+    from backend.research_agent.rag.vector_store import get_vector_store
+
+    # Write into a dedicated collection so the test never reads or clears the live
+    # knowledge base. `settings` is mutable at runtime, and the store reads the
+    # collection name on every call, so no provider cache has to be reset.
+    monkeypatch.setattr(settings, "qdrant_collection", BENCHMARK_COLLECTION)
+    store = get_vector_store()
+    if store.client.collection_exists(BENCHMARK_COLLECTION):
+        store.client.delete_collection(BENCHMARK_COLLECTION)
+    try:
+        store.ensure_collection()
+        store.upsert_chunks(chunk_payloads(semantic_communication_assets(), []))
+        benchmark = run_semantic_communication_benchmark()
+    finally:
+        if store.client.collection_exists(BENCHMARK_COLLECTION):
+            store.client.delete_collection(BENCHMARK_COLLECTION)
+
     summary = benchmark["summary"]
     baseline = summary["baseline"]
     hybrid_full = summary["hybrid_full"]

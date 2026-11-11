@@ -2,9 +2,8 @@ from __future__ import annotations
 
 import os
 
-os.environ["VECTOR_STORE_PROVIDER"] = "stub"
-os.environ["EMBEDDING_PROVIDER"] = "stub"
-os.environ["LLM_PROVIDER"] = "stub"
+# These tests only exercise tool registration and input validation.
+# The empty key only stops anything in the import graph from calling a live LLM.
 os.environ["LLM_API_KEY"] = ""
 
 import pytest

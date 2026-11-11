@@ -1,5 +1,11 @@
 # Phase 0 基线（2026-11-03）
 
+> **历史快照。** 本文记录 2026-11-03 当天的离线基线状态，其中「stub 向量库 / stub
+> embedding / stub LLM」的说法已经不适用于当前代码：`StubVectorStore`、
+> `StubSemanticMemoryStore`、`VECTOR_STORE_PROVIDER` 与 `scripts/smoke_stub.py` 都已移除，
+> 检索链路固定为 BGE-M3 + Qdrant + RRF + BGE reranker。下文保留原样，仅作历史对照；
+> 当前评测方式见 `experiments/rag_retrieval/README.md`。
+
 本次目标：在完全离线（SQLite + stub 向量库 + stub embedding + stub LLM）的条件下，
 把后端、Agent 循环和 RAG 评测跑起来，并记录一份可复现的基线。
 

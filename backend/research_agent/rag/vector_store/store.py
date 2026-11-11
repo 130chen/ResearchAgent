@@ -8,23 +8,23 @@ from typing import Any
 
 try:
     import jieba
-except ModuleNotFoundError:  # pragma: no cover - optional dependency in stub tests
+except ModuleNotFoundError:  # pragma: no cover - optional dependency, falls back to regex tokens
     jieba = None
 
 try:
     from huggingface_hub import snapshot_download
-except ModuleNotFoundError:  # pragma: no cover - optional dependency in stub tests
+except ModuleNotFoundError:  # pragma: no cover - optional dependency, raises when models are needed
     snapshot_download = None
 
 try:
     from qdrant_client import QdrantClient, models
-except ModuleNotFoundError:  # pragma: no cover - optional dependency in stub tests
+except ModuleNotFoundError:  # pragma: no cover - optional dependency, raises on store construction
     QdrantClient = None
     models = None
 
 try:
     from rank_bm25 import BM25Okapi
-except ModuleNotFoundError:  # pragma: no cover - optional dependency in stub tests
+except ModuleNotFoundError:  # pragma: no cover - optional dependency, falls back to lexical overlap
     BM25Okapi = None
 
 from backend.research_agent.config import settings
@@ -184,46 +184,6 @@ def merge_rankings(
     return ranked[:limit]
 
 
-class StubVectorStore:
-    def __init__(self) -> None:
-        self.chunks: dict[str, dict[str, Any]] = {}
-
-    def ensure_collection(self) -> None:
-        return None
-
-    def reset(self) -> None:
-        self.chunks.clear()
-
-    def upsert_chunks(self, chunks: list[dict[str, str]]) -> None:
-        for chunk in searchable_chunks(chunks):
-            self.chunks[chunk["chunk_id"]] = dict(chunk)
-
-    def delete_asset(self, asset_id: str) -> None:
-        self.chunks = {key: value for key, value in self.chunks.items() if value["asset_id"] != asset_id}
-
-    def delete_project(self, project_id: str) -> None:
-        return None
-
-    def search(
-        self,
-        query: str,
-        limit: int,
-        asset_ids: list[str],
-        chunks: list[dict[str, Any]],
-    ) -> list[dict[str, Any]]:
-        corpus = searchable_chunks(filter_chunks(chunks or list(self.chunks.values()), asset_ids))
-        candidate_limit = hybrid_candidate_limit(limit)
-        #Qdrant 向量检索
-        dense_hits = lexical_overlap_search(corpus, query, candidate_limit)
-        #BM25 关键词检索
-        sparse_hits = bm25_search(corpus, query, candidate_limit)
-        ranked = merge_rankings(dense_hits, sparse_hits, candidate_limit)
-        for item in ranked:
-            item["rerank_score"] = item["fusion_score"] + item["dense_score"] + item["sparse_score"]
-            item["score"] = item["rerank_score"]
-        ranked.sort(key=lambda item: (item["score"], item["fusion_score"]), reverse=True)
-        return ranked[:limit]
-
 #把文本转成向量
 class BgeM3Embedder:
     def __init__(self) -> None:
@@ -322,7 +282,10 @@ class BgeReranker:
 class QdrantVectorStore:
     def __init__(self) -> None:
         if QdrantClient is None or models is None:
-            raise RuntimeError("qdrant_client is required when VECTOR_STORE_PROVIDER=qdrant")
+            raise RuntimeError(
+                "qdrant_client is required for the Qdrant vector store; "
+                "install the 'research' extra (pip install -e '.[research]')"
+            )
         self.client = create_qdrant_client()
         #向量模型BGE-M3
         self._embedder: BgeM3Embedder | None = None
@@ -455,8 +418,8 @@ class QdrantVectorStore:
 
 
 @lru_cache
-def get_vector_store() -> StubVectorStore | QdrantVectorStore:
-    return StubVectorStore() if settings.vector_store_provider == "stub" else QdrantVectorStore()
+def get_vector_store() -> QdrantVectorStore:
+    return QdrantVectorStore()
 
 
 def ensure_vector_store() -> None:
@@ -464,8 +427,13 @@ def ensure_vector_store() -> None:
 
 
 def reset_vector_store() -> None:
-    store = get_vector_store()
-    if isinstance(store, StubVectorStore):
-        store.reset()
+    """Kept for call-site compatibility; the store holds no in-process state.
+
+    Qdrant owns the vectors, so there is nothing local to clear. Clearing the
+    provider cache here would rebuild the BGE-M3 embedder and BGE reranker on
+    every call, which is far more expensive than any state it would reset.
+    """
+
+    return None
 
 

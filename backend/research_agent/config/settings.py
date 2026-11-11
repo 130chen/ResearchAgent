@@ -140,7 +140,6 @@ class Settings(BaseModel):
     mcp_initialize_timeout_seconds: float = float(os.getenv("MCP_INITIALIZE_TIMEOUT_SECONDS", "20.0"))
     cors_origins: list[str] = _split_csv(os.getenv("CORS_ORIGINS", "*"))
     database_url: str = os.getenv("DATABASE_URL", "")
-    vector_store_provider: str = os.getenv("VECTOR_STORE_PROVIDER", "qdrant")
 
     @property
     def resolved_database_url(self) -> str:

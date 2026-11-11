@@ -4,22 +4,62 @@ import asyncio
 import json
 import os
 
-os.environ["VECTOR_STORE_PROVIDER"] = "stub"
-os.environ["EMBEDDING_PROVIDER"] = "stub"
-os.environ["LLM_PROVIDER"] = "stub"
+os.environ["DATABASE_URL"] = "sqlite:///./backend/data/researchAgent2/agent_rag_tool_test.db"
+# The empty key only stops anything in the import graph from calling a live LLM.
 os.environ["LLM_API_KEY"] = ""
 
-from backend.research_agent.agent.loop import _execute_tool_loop
-from backend.research_agent.context.db_models import Asset
-from backend.research_agent.context.models import TurnScopedRequest
-from backend.research_agent.rag.vector_store import reset_vector_store
-from backend.research_agent.runtime.bootstrap import build_tool_registry
-from backend.research_agent.runtime.contracts import ToolContext
-from backend.research_agent.runtime.models import AssistantTurn, ToolCall
-from backend.research_agent.tools.local_rag_search.tool import (
+import pytest  # noqa: E402
+
+import backend.research_agent.rag.retrieval as retrieval_module  # noqa: E402
+from backend.research_agent.agent.loop import _execute_tool_loop  # noqa: E402
+from backend.research_agent.context.db_models import Asset  # noqa: E402
+from backend.research_agent.context.models import TurnScopedRequest  # noqa: E402
+from backend.research_agent.rag.vector_store import (  # noqa: E402
+    filter_chunks,
+    lexical_overlap_search,
+    searchable_chunks,
+)
+from backend.research_agent.runtime.bootstrap import build_tool_registry  # noqa: E402
+from backend.research_agent.runtime.contracts import ToolContext  # noqa: E402
+from backend.research_agent.runtime.models import AssistantTurn, ToolCall  # noqa: E402
+from backend.research_agent.tools.local_rag_search.tool import (  # noqa: E402
     LocalRagSearchInput,
     LocalRagSearchTool,
 )
+
+
+class _FakeVectorStore:
+    """Test double for the Qdrant store, used only to isolate the agent/tool wiring.
+
+    It ranks the corpus the caller passes in by token overlap, so these unit tests
+    run without Qdrant or BGE model weights. It is deliberately not a production
+    provider: any test that claims real retrieval quality must use the real
+    BGE-M3 + Qdrant + reranker chain.
+    """
+
+    def ensure_collection(self) -> None:
+        return None
+
+    def upsert_chunks(self, chunks: list[dict[str, str]]) -> None:
+        return None
+
+    def search(
+        self,
+        query: str,
+        limit: int,
+        asset_ids: list[str],
+        chunks: list[dict[str, object]],
+    ) -> list[dict[str, object]]:
+        corpus = searchable_chunks(filter_chunks(chunks, asset_ids))
+        return lexical_overlap_search(corpus, query, limit)
+
+
+@pytest.fixture
+def fake_vector_store(monkeypatch: pytest.MonkeyPatch) -> _FakeVectorStore:
+    store = _FakeVectorStore()
+    # `retrieval` imports the factory by name, so patch it where it is looked up.
+    monkeypatch.setattr(retrieval_module, "get_vector_store", lambda: store)
+    return store
 
 
 class _FakeScalars:
@@ -99,8 +139,7 @@ def test_rag_is_registered_as_agent_tool() -> None:
     assert "local_rag_search" in native_names
 
 
-def test_local_rag_tool_returns_evidence_for_agent() -> None:
-    reset_vector_store()
+def test_local_rag_tool_returns_evidence_for_agent(fake_vector_store: _FakeVectorStore) -> None:
     ctx = ToolContext(
         db=_FakeDb([make_asset()]),
         request=make_request("低信噪比时 DeepSC 为什么还能保住句子意思？"),
@@ -119,8 +158,7 @@ def test_local_rag_tool_returns_evidence_for_agent() -> None:
     assert "[C1]" in result.content
 
 
-def test_native_agent_loop_can_call_the_rag_tool() -> None:
-    reset_vector_store()
+def test_native_agent_loop_can_call_the_rag_tool(fake_vector_store: _FakeVectorStore) -> None:
     request = make_request("低信噪比时 DeepSC 为什么还能保住句子意思？")
     provider = _FakeChatProvider(request.user_query)
 

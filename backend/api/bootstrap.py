@@ -40,7 +40,6 @@ def apply_backend_defaults() -> None:
     os.environ.setdefault("MYSQL_PASSWORD", "15211206")
     os.environ.setdefault("QDRANT_HOST", "127.0.0.1")
     os.environ.setdefault("QDRANT_PORT", "6333")
-    os.environ.setdefault("VECTOR_STORE_PROVIDER", "qdrant")
     os.environ.setdefault("APP_NAME", "researchAgent2-backend")
 
     for proxy_var in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy"):

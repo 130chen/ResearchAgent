@@ -125,7 +125,7 @@ def hybrid_retrieve(
         project_id=request.project_id,
         session_id=request.session_id,
         sequence_id=request.sequence_id,
-        retrieval_mode=f"{settings.vector_store_provider}_plan_hybrid_rerank",
+        retrieval_mode="qdrant_plan_hybrid_rerank",
         evidence_items=evidence_items,
     )
 

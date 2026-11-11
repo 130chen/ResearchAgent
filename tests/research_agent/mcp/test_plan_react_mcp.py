@@ -8,9 +8,8 @@ import httpx
 import pytest
 
 os.environ["DATABASE_URL"] = "sqlite:////tmp/research_copilot_test.db"
-os.environ["VECTOR_STORE_PROVIDER"] = "stub"
-os.environ["EMBEDDING_PROVIDER"] = "stub"
-os.environ["LLM_PROVIDER"] = "stub"
+# Retrieval always runs the real chain now; the empty key only stops anything in the
+# import graph from calling a live LLM.
 os.environ["LLM_API_KEY"] = ""
 os.environ["EXECUTION_MODE"] = "plan_react_mcp"
 

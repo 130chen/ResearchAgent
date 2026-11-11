@@ -201,7 +201,6 @@ Docker 行为：
 
 | 配置项 | 默认值 |
 |---|---|
-| `VECTOR_STORE_PROVIDER` | `qdrant` |
 | `QDRANT_COLLECTION` | `knowledge_chunks` |
 | `SEMANTIC_MEMORY_COLLECTION` | `semantic_memory_facts` |
 | `RETRIEVAL_LIMIT` | `5` |
@@ -216,7 +215,7 @@ Docker 行为：
 5. 使用 BGE reranker 对融合后的候选进行重排。
 6. 返回 top `RETRIEVAL_LIMIT` 条 evidence items。
 
-测试或 stub vector store 会用 lexical overlap 作为 dense 侧，再执行 BM25、fusion 和确定性 score 排序。
+当 `rank_bm25` 不可用时，sparse 侧会退化为 lexical overlap 打分；dense、fusion 和 rerank 始终走真实实现。
 
 ## Query Rewrite
 

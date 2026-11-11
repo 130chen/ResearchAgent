@@ -3,9 +3,8 @@
 import os
 
 os.environ["DATABASE_URL"] = "sqlite:////tmp/research_copilot_memory_test.db"
-os.environ["VECTOR_STORE_PROVIDER"] = "stub"
-os.environ["EMBEDDING_PROVIDER"] = "stub"
-os.environ["LLM_PROVIDER"] = "stub"
+# Retrieval always runs the real chain now; the empty key only stops anything in the
+# import graph from calling a live LLM.
 os.environ["LLM_API_KEY"] = ""
 
 from sqlalchemy import select  # noqa: E402

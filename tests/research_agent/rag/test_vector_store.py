@@ -1,12 +1,10 @@
 ﻿import os
 
 os.environ["DATABASE_URL"] = "sqlite:////tmp/research_copilot_test.db"
-os.environ["VECTOR_STORE_PROVIDER"] = "stub"
-os.environ["EMBEDDING_PROVIDER"] = "stub"
-os.environ["LLM_PROVIDER"] = "stub"
+# These tests only cover pure helpers, so no provider or model is needed.
 os.environ["LLM_API_KEY"] = ""
 
-from app.vector_store import effective_model_max_length, searchable_chunks
+from backend.research_agent.rag.vector_store import effective_model_max_length, searchable_chunks  # noqa: E402
 
 
 def test_effective_model_max_length_caps_to_model_limit() -> None:
@@ -23,4 +21,3 @@ def test_searchable_chunks_filters_parent_chunks_but_keeps_legacy_payloads() -> 
     ]
 
     assert [chunk["chunk_id"] for chunk in searchable_chunks(chunks)] == ["legacy-1", "child-1"]
-

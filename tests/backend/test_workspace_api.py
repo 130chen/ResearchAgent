@@ -10,9 +10,8 @@ import pytest
 from fastapi import BackgroundTasks
 
 os.environ["DATABASE_URL"] = "sqlite:////tmp/research_copilot_test.db"
-os.environ["VECTOR_STORE_PROVIDER"] = "stub"
-os.environ["EMBEDDING_PROVIDER"] = "stub"
-os.environ["LLM_PROVIDER"] = "stub"
+# Retrieval always runs the real chain now; the empty key only stops anything in the
+# import graph from calling a live LLM.
 os.environ["LLM_API_KEY"] = ""
 os.environ["EXECUTION_MODE"] = "legacy_plan_and_solve"
 
@@ -60,6 +59,29 @@ async def create_session(client: httpx.AsyncClient, project_id: str, title: str 
 def make_client() -> httpx.AsyncClient:
     transport = httpx.ASGITransport(app=app)
     return httpx.AsyncClient(transport=transport, base_url="http://testserver")
+
+
+def qdrant_points(store, collection: str, **filters: str) -> list[dict]:
+    """Read point payloads straight from the store's Qdrant collection.
+
+    The real providers keep their data in Qdrant, so these tests inspect it there
+    instead of a provider's in-process dictionary.
+    """
+    from qdrant_client import models
+
+    if not store.client.collection_exists(collection):
+        return []
+    must = [
+        models.FieldCondition(key=key, match=models.MatchValue(value=value))
+        for key, value in filters.items()
+    ]
+    points, _ = store.client.scroll(
+        collection_name=collection,
+        scroll_filter=models.Filter(must=must),
+        with_payload=True,
+        limit=256,
+    )
+    return [dict(point.payload or {}) for point in points]
 
 
 def enable_fake_memory_llm(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -278,7 +300,7 @@ async def test_project_session_chat_flow_with_global_assets() -> None:
     assert first_payload["plan"]["execution_trace"][0]["action"] == "scope"
     assert first_payload["plan"]["execution_trace"][-1]["action"] == "synthesize"
     assert first_payload["retrieval"]["evidence_items"][0]["asset_id"] == asset["id"]
-    assert first_payload["retrieval"]["retrieval_mode"] == "stub_plan_hybrid_rerank"
+    assert first_payload["retrieval"]["retrieval_mode"] == "qdrant_plan_hybrid_rerank"
     assert first_payload["answer"]["citations"]
     assert first_payload["answer"]["quality"]["evidence_count"] == len(first_payload["retrieval"]["evidence_items"])
     assert first_payload["answer"]["quality"]["citation_count"] == len(first_payload["answer"]["citations"])
@@ -464,18 +486,31 @@ async def test_delete_project_clears_project_data_but_keeps_global_assets(monkey
 
             store = get_vector_store()
             semantic_store = get_semantic_memory_store()
-            had_semantic_facts = bool(getattr(semantic_store, "facts"))
+            had_semantic_facts = bool(
+                qdrant_points(
+                    semantic_store,
+                    settings.semantic_memory_collection,
+                    project_id=project["id"],
+                )
+            )
             response = await client.delete(f"/api/v1/projects/{project['id']}")
             projects = await client.get("/api/v1/projects")
             assets = await client.get("/api/v1/assets")
 
     assert run.status_code == 200
-    assert getattr(store, "chunks")
+    assert qdrant_points(store, settings.qdrant_collection, asset_id=asset["id"])
     assert had_semantic_facts
     assert response.status_code == 200
     assert projects.json() == []
     assert assets.json()[0]["id"] == asset["id"]
-    assert not any(fact["project_id"] == project["id"] for fact in getattr(semantic_store, "facts").values())
+    assert (
+        qdrant_points(
+            semantic_store,
+            settings.semantic_memory_collection,
+            project_id=project["id"],
+        )
+        == []
+    )
 
 
 async def test_markdown_file_upload_creates_asset() -> None:
@@ -561,7 +596,9 @@ async def test_asset_retrieval_reranks_child_and_expands_parent_context(monkeypa
 
     assert run.status_code == 200
     store = get_vector_store()
-    assert all(item["chunk_level"] == "child" for item in getattr(store, "chunks").values())
+    indexed = qdrant_points(store, settings.qdrant_collection, asset_id=asset["id"])
+    assert indexed
+    assert all(item["chunk_level"] == "child" for item in indexed)
     evidence = run.json()["retrieval"]["evidence_items"][0]
     child_payload = next(item for item in payloads if item["chunk_id"] == evidence["chunk_id"])
     assert evidence["snippet"] != child_payload["content"]

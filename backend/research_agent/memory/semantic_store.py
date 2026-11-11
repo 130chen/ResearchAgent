@@ -5,7 +5,7 @@ from typing import Any
 
 try:
     from qdrant_client import QdrantClient, models
-except ModuleNotFoundError:  # pragma: no cover - optional dependency in stub tests
+except ModuleNotFoundError:  # pragma: no cover - optional dependency, raises on store construction
     QdrantClient = None
     models = None
 
@@ -21,40 +21,14 @@ from backend.research_agent.rag.vector_store import (
 )
 
 
-class StubSemanticMemoryStore:
-    def __init__(self) -> None:
-        self.facts: dict[str, dict[str, Any]] = {}
-
-    def ensure_collection(self) -> None:
-        return None
-
-    def reset(self) -> None:
-        self.facts.clear()
-
-    def upsert_facts(self, project_id: str, facts: list[dict[str, Any]]) -> None:
-        for fact in facts:
-            self.facts[fact["fact_id"]] = {**fact, "project_id": project_id}
-
-    def delete_project(self, project_id: str) -> None:
-        self.facts = {key: value for key, value in self.facts.items() if value["project_id"] != project_id}
-
-    def search(self, project_id: str, query: str, limit: int, facts: list[dict[str, Any]]) -> list[dict[str, Any]]:
-        corpus = [fact for fact in (facts or list(self.facts.values())) if fact["project_id"] == project_id]
-        candidate_limit = hybrid_candidate_limit(limit)
-        dense_hits = bm25_search(corpus, query, candidate_limit)
-        sparse_hits = bm25_search(corpus, query, candidate_limit)
-        ranked = merge_rankings(dense_hits, sparse_hits, candidate_limit)
-        for item in ranked:
-            item["rerank_score"] = item["fusion_score"] + item["dense_score"] + item["sparse_score"]
-            item["score"] = item["rerank_score"]
-        ranked.sort(key=lambda item: (item["score"], item["importance"]), reverse=True)
-        return ranked[:limit]
-
 #semantic memory 的向量检索
 class QdrantSemanticMemoryStore:
     def __init__(self) -> None:
         if QdrantClient is None or models is None:
-            raise RuntimeError("qdrant_client is required when VECTOR_STORE_PROVIDER=qdrant")
+            raise RuntimeError(
+                "qdrant_client is required for the Qdrant semantic memory store; "
+                "install the 'research' extra (pip install -e '.[research]')"
+            )
         self.client = create_qdrant_client()
         self._embedder: BgeM3Embedder | None = None
         self._reranker: BgeReranker | None = None
@@ -157,8 +131,8 @@ class QdrantSemanticMemoryStore:
 
 
 @lru_cache
-def get_semantic_memory_store() -> StubSemanticMemoryStore | QdrantSemanticMemoryStore:
-    return StubSemanticMemoryStore() if settings.vector_store_provider == "stub" else QdrantSemanticMemoryStore()
+def get_semantic_memory_store() -> QdrantSemanticMemoryStore:
+    return QdrantSemanticMemoryStore()
 
 
 def ensure_semantic_memory_store() -> None:
@@ -166,8 +140,8 @@ def ensure_semantic_memory_store() -> None:
 
 
 def reset_semantic_memory_store() -> None:
-    store = get_semantic_memory_store()
-    if isinstance(store, StubSemanticMemoryStore):
-        store.reset()
+    """Kept for call-site compatibility; the store holds no in-process state."""
+
+    return None
 
 
