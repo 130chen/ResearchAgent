@@ -360,5 +360,57 @@ class ResearchRunDetailResponse(BaseModel):
     retrieval: RetrieveResponse
     answer: AnswerResponse
     memory: ConsolidateMemoryResponse
+    # Branch lineage (null for a normal user-initiated run).
+    parent_run_id: str | None = None
+    forked_from_event_id: str | None = None
+    origin: str = "user"
+    fork_instruction: str = ""
+
+
+class AgentEventResponse(BaseModel):
+    event_id: str
+    run_id: str
+    parent_event_id: str | None = None
+    sequence_no: int
+    event_type: str
+    name: str = ""
+    input: dict[str, Any] = Field(default_factory=dict)
+    output: dict[str, Any] = Field(default_factory=dict)
+    metadata: dict[str, Any] = Field(default_factory=dict)
+    latency_ms: float = 0.0
+    token_usage: dict[str, Any] = Field(default_factory=dict)
+    created_at: datetime
+    # True when this event has a restorable checkpoint attached.
+    has_checkpoint: bool = False
+
+
+class RunBranchSummary(BaseModel):
+    id: str
+    session_id: str
+    sequence_id: int
+    status: str
+    origin: str = "user"
+    parent_run_id: str | None = None
+    forked_from_event_id: str | None = None
+    query: str = ""
+    created_at: datetime
+
+
+class AgentTraceResponse(BaseModel):
+    """Everything the timeline needs for one run, including its branch links."""
+
+    run: ResearchRunDetailResponse
+    events: list[AgentEventResponse] = Field(default_factory=list)
+    parent_run: RunBranchSummary | None = None
+    child_runs: list[RunBranchSummary] = Field(default_factory=list)
+
+
+class ReplayRunRequest(BaseModel):
+    event_id: str = Field(..., min_length=1)
+
+
+class ForkRunRequest(BaseModel):
+    event_id: str = Field(..., min_length=1)
+    instruction: str = Field(..., min_length=1)
 
 

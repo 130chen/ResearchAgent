@@ -20,16 +20,20 @@ from backend.research_agent.rag.ingestion.asset_ingest import parse_uploaded_ass
 from backend.research_agent.config import settings
 from backend.research_agent.context.db import get_db, init_db
 from backend.research_agent.context.models import (
+    AgentEventResponse,
+    AgentTraceResponse,
     AssetCreate,
     AssetResponse,
     AssetUpdate,
     ChatSessionCreate,
     ChatSessionResponse,
     ChatSessionUpdate,
+    ForkRunRequest,
     MemoryRecordResponse,
     ProjectCreate,
     ProjectResponse,
     ProjectUpdate,
+    ReplayRunRequest,
     ResumableUploadCompleteRequest,
     ResumableUploadInitRequest,
     ResumableUploadStatusResponse,
@@ -75,8 +79,22 @@ from backend.research_agent.assets.upload.operations import (
 )
 from backend.research_agent.actions.services import (
     get_run,
+    get_run_record,
+    list_child_runs,
     list_memory,
     list_session_runs,
+    parent_run_summary,
+    run_to_detail,
+)
+from backend.research_agent.runs.operations import (
+    build_agent_trace,
+    get_run_event,
+    list_run_events,
+)
+from backend.research_agent.runs.time_travel import (
+    collect_time_travel,
+    fork_run,
+    replay_run,
 )
 from backend.research_agent.rag.vector_store import ensure_vector_store
 from backend.research_agent.mcp.manager import MCPManager
@@ -405,6 +423,127 @@ async def get_run_endpoint(run_id: str, db: AsyncSession = Depends(get_db)) -> R
         return await get_run(db, run_id)
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+# ---------------------------------------------------------------------------
+# Agent execution trace / time travel
+# ---------------------------------------------------------------------------
+
+
+def _time_travel_status_code(detail: str) -> int:
+    lowered = detail.lower()
+    if "not found" in lowered:
+        return 404
+    return 400
+
+
+@app.get("/api/v1/runs/{run_id}/events", response_model=list[AgentEventResponse])
+async def list_run_events_endpoint(
+    run_id: str,
+    db: AsyncSession = Depends(get_db),
+) -> list[AgentEventResponse]:
+    try:
+        await get_run_record(db, run_id)
+        return await list_run_events(db, run_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@app.get("/api/v1/runs/{run_id}/events/{event_id}", response_model=AgentEventResponse)
+async def get_run_event_endpoint(
+    run_id: str,
+    event_id: str,
+    db: AsyncSession = Depends(get_db),
+) -> AgentEventResponse:
+    try:
+        await get_run_record(db, run_id)
+        return await get_run_event(db, run_id, event_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@app.get("/api/v1/runs/{run_id}/trace", response_model=AgentTraceResponse)
+async def get_run_trace_endpoint(
+    run_id: str,
+    db: AsyncSession = Depends(get_db),
+) -> AgentTraceResponse:
+    try:
+        run = await get_run_record(db, run_id)
+        return await build_agent_trace(
+            db,
+            run,
+            run_detail=run_to_detail(run),
+            parent_run=await parent_run_summary(db, run),
+            child_runs=await list_child_runs(db, run.id),
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+def _time_travel_stream(stream_factory) -> StreamingResponse:
+    """NDJSON wrapper shared by the replay/fork streaming endpoints."""
+
+    async def event_stream():
+        try:
+            async for event in stream_factory():
+                yield json.dumps(event, ensure_ascii=False) + "\n"
+        except ValueError as exc:
+            yield json.dumps({"type": "error", "detail": str(exc)}, ensure_ascii=False) + "\n"
+        except Exception as exc:  # pragma: no cover - runtime safeguard
+            yield json.dumps(
+                {"type": "error", "detail": f"Time travel failed: {exc}"},
+                ensure_ascii=False,
+            ) + "\n"
+
+    return StreamingResponse(
+        event_stream(),
+        media_type="application/x-ndjson",
+        headers={"Cache-Control": "no-store"},
+    )
+
+
+@app.post("/api/v1/runs/{run_id}/replay", response_model=ResearchRunDetailResponse)
+async def replay_run_endpoint(
+    run_id: str,
+    payload: ReplayRunRequest,
+    db: AsyncSession = Depends(get_db),
+) -> ResearchRunDetailResponse:
+    try:
+        return await collect_time_travel(replay_run(db, run_id, payload.event_id))
+    except ValueError as exc:
+        raise HTTPException(status_code=_time_travel_status_code(str(exc)), detail=str(exc)) from exc
+
+
+@app.post("/api/v1/runs/{run_id}/replay/stream")
+async def replay_run_stream_endpoint(
+    run_id: str,
+    payload: ReplayRunRequest,
+    db: AsyncSession = Depends(get_db),
+) -> StreamingResponse:
+    return _time_travel_stream(lambda: replay_run(db, run_id, payload.event_id))
+
+
+@app.post("/api/v1/runs/{run_id}/fork", response_model=ResearchRunDetailResponse)
+async def fork_run_endpoint(
+    run_id: str,
+    payload: ForkRunRequest,
+    db: AsyncSession = Depends(get_db),
+) -> ResearchRunDetailResponse:
+    try:
+        return await collect_time_travel(fork_run(db, run_id, payload.event_id, payload.instruction))
+    except ValueError as exc:
+        raise HTTPException(status_code=_time_travel_status_code(str(exc)), detail=str(exc)) from exc
+
+
+@app.post("/api/v1/runs/{run_id}/fork/stream")
+async def fork_run_stream_endpoint(
+    run_id: str,
+    payload: ForkRunRequest,
+    db: AsyncSession = Depends(get_db),
+) -> StreamingResponse:
+    return _time_travel_stream(
+        lambda: fork_run(db, run_id, payload.event_id, payload.instruction)
+    )
 
 
 @app.get("/api/v1/assets", response_model=list[AssetResponse])

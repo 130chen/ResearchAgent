@@ -25,6 +25,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import time
 import uuid
 from dataclasses import dataclass
 from typing import Any, AsyncIterator, Callable
@@ -34,8 +35,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.research_agent.actions.services import (
     append_agent_evidence,
+    create_pending_run,
     get_chat_session,
     get_project_todo,
+    mark_run_failed,
     persist_research_run,
     run_to_detail,
 )
@@ -46,6 +49,7 @@ from backend.research_agent.config import settings
 from backend.research_agent.context.db_models import (
     ChatSession,
     Project,
+    ResearchRun,
     Todo,
 )
 from backend.research_agent.context.models import (
@@ -80,6 +84,26 @@ from backend.research_agent.runtime.memory_tasks import (
 from backend.research_agent.runtime.providers import (
     ChatProvider,
     OpenAICompatibleProvider,
+)
+from backend.research_agent.runs.trace import (
+    EVENT_AGENT_DECISION,
+    EVENT_ERROR,
+    EVENT_FINAL_ANSWER,
+    EVENT_LLM_REQUEST,
+    EVENT_LLM_RESPONSE,
+    EVENT_MEMORY_WRITE,
+    EVENT_RESUME,
+    EVENT_RUN_COMPLETED,
+    EVENT_STATE_UPDATE,
+    EVENT_TOOL_CALL,
+    EVENT_TOOL_RESULT,
+    EVENT_USER_MESSAGE,
+    AgentResumeState,
+    AgentTraceRecorder,
+    TraceEventDraft,
+    build_checkpoint_snapshot,
+    make_idempotency_key,
+    resume_state_from_snapshot,
 )
 
 
@@ -221,11 +245,28 @@ async def run_agent(
     db: AsyncSession,
     request: TurnScopedRequest,
 ) -> AsyncIterator[dict[str, object]]:
-    """Execute one user turn and stream its events."""
+    """Execute one user turn and stream its events.
+
+    The run record is created *before* the loop starts so its events and
+    checkpoints have an owner, and so a turn that dies mid-flight is visible as
+    ``status="running"`` instead of simply missing.
+    """
 
     prepared = await _prepare_turn(
         db,
         request,
+    )
+
+    trace_id = f"trace-{uuid.uuid4().hex[:12]}"
+
+    run = await create_pending_run(
+        db,
+        project=prepared.project,
+        session=prepared.session,
+        request=request,
+        trace_id=trace_id,
+        context=prepared.context,
+        plan=agent_plan(request),
     )
 
     yield {
@@ -233,17 +274,141 @@ async def run_agent(
         "plan": agent_plan(request).model_dump(mode="json"),
     }
 
-    trace_events: list[PlanExecutionStep] = []
+    # Trace events are pushed onto this queue as the loop records them, so the
+    # client sees the timeline grow instead of waiting for the whole turn.
+    queue: asyncio.Queue[dict[str, object] | None] = asyncio.Queue()
 
-    #实际的loop循环
-    plan, retrieval, answer = await _execute_tool_loop(
+    def emit_agent_event(payload: dict[str, object]) -> None:
+        queue.put_nowait({"type": "agent_event", "event": payload})
+
+    recorder = AgentTraceRecorder(
         db,
+        run,
         request,
-        messages=prepared.messages,
-        on_step=trace_events.append,
+        emit=emit_agent_event,
     )
 
-    for step in trace_events:
+    await recorder.start()
+
+    await recorder.record(
+        TraceEventDraft(
+            event_type=EVENT_USER_MESSAGE,
+            name="User message",
+            input={
+                "user_query": request.user_query,
+                "asset_ids": list(request.asset_ids),
+                "todo_id": request.todo_id,
+            },
+            output={"messages": prepared.messages},
+            metadata={
+                "project_id": request.project_id,
+                "session_id": request.session_id,
+                "sequence_id": request.sequence_id,
+            },
+        ),
+        checkpoint=build_checkpoint_snapshot(
+            request=request,
+            messages=prepared.messages,
+            history=[],
+            evidence_items=[],
+            trace=[],
+            step_number=0,
+            plan=agent_plan(request),
+            context=prepared.context,
+        ),
+    )
+
+    async for event in _stream_loop_then_finish(
+        db,
+        prepared=prepared,
+        request=request,
+        run=run,
+        recorder=recorder,
+        queue=queue,
+        trace_id=trace_id,
+        messages=prepared.messages,
+        context=prepared.context,
+    ):
+        yield event
+
+
+async def _stream_loop_then_finish(
+    db: AsyncSession,
+    *,
+    prepared: PreparedTurn,
+    request: TurnScopedRequest,
+    run: ResearchRun,
+    recorder: AgentTraceRecorder,
+    queue: "asyncio.Queue[dict[str, object] | None]",
+    trace_id: str,
+    messages: list[dict[str, Any]],
+    resume: AgentResumeState | None = None,
+    replay_cache: dict[str, dict[str, Any]] | None = None,
+    idempotency_scope: str | None = None,
+    context: BuildContextResponse | None = None,
+) -> AsyncIterator[dict[str, object]]:
+    """Run the loop while streaming its events, then finish the turn.
+
+    Shared by a normal turn and by replay/fork, which differ only in the state
+    they start from.
+    """
+
+    trace_steps: list[PlanExecutionStep] = []
+    produced: dict[str, Any] = {}
+
+    async def drive() -> None:
+        try:
+            produced["result"] = await _execute_tool_loop(
+                db,
+                request,
+                messages=messages,
+                on_step=trace_steps.append,
+                recorder=recorder,
+                resume=resume,
+                replay_cache=replay_cache,
+                idempotency_scope=idempotency_scope,
+                context=context,
+            )
+        finally:
+            queue.put_nowait(None)
+
+    loop_task = asyncio.create_task(drive())
+
+    try:
+        while True:
+            queued = await queue.get()
+            if queued is None:
+                break
+            yield queued
+
+        #实际的loop循环
+        await loop_task
+    except Exception as exc:
+        # A failed turn must not leave the run looking completed or the events
+        # dangling; record the failure on this run only.
+        await recorder.record(
+            TraceEventDraft(
+                event_type=EVENT_ERROR,
+                name="Agent turn failed",
+                output={"error": str(exc), "error_type": type(exc).__name__},
+                metadata={"stage": "run_agent"},
+            )
+        )
+        await mark_run_failed(db, run, detail=str(exc))
+        raise
+    finally:
+        # Client went away before the loop finished: stop it instead of leaving
+        # an orphan task writing to a closed session.
+        if not loop_task.done():
+            loop_task.cancel()
+            await asyncio.gather(loop_task, return_exceptions=True)
+
+    if "result" not in produced:
+        raise RuntimeError("Agent loop produced no result")
+
+    plan, retrieval, answer = produced["result"]
+
+    for step in trace_steps:
         yield {
             "type": "trace",
             "step": step.model_dump(mode="json"),
@@ -279,6 +444,19 @@ async def run_agent(
         todo=prepared.todo,
     )
 
+    await recorder.record(
+        TraceEventDraft(
+            event_type=EVENT_MEMORY_WRITE,
+            name="Working memory written",
+            output={
+                "memory_updates": [
+                    item.model_dump() for item in memory.memory_updates
+                ],
+            },
+            metadata={"stage": "working_memory"},
+        )
+    )
+
     answer = attach_answer_quality(
         plan,
         retrieval,
@@ -290,8 +468,6 @@ async def run_agent(
         "type": "answer_quality",
         "quality": answer.quality.model_dump(mode="json"),
     }
-
-    trace_id = f"trace-{uuid.uuid4().hex[:12]}"
 
     #每轮任务的持久化存储
     run = await persist_research_run(
@@ -306,7 +482,21 @@ async def run_agent(
         memory=memory,
         todo=prepared.todo,
         trace_id=trace_id,
+        run=run,
     )
+
+    await recorder.record(
+        TraceEventDraft(
+            event_type=EVENT_RUN_COMPLETED,
+            name="Run completed",
+            output={
+                "status": run.status,
+                "answer_length": len(run.answer_text or ""),
+            },
+            metadata={"stage": "persist"},
+        )
+    )
+
     #长期记忆汇总
     start_long_term_memory_maintenance(
         prepared.project.id,
@@ -332,12 +522,23 @@ async def _execute_tool_loop(
     messages: list[dict[str, Any]],
     on_step: Callable[[PlanExecutionStep], None] | None = None,
     provider: ChatProvider | None = None,
+    recorder: AgentTraceRecorder | None = None,
+    resume: AgentResumeState | None = None,
+    replay_cache: dict[str, dict[str, Any]] | None = None,
+    idempotency_scope: str | None = None,
+    context: BuildContextResponse | None = None,
 ) -> tuple[
     PlanTasksResponse,
     RetrieveResponse,
     AnswerResponse,
 ]:
-    """Run the native tool-calling loop."""
+    """Run the native tool-calling loop.
+
+    ``recorder`` persists the execution trace; ``resume`` starts the loop from a
+    checkpoint (replay/fork) instead of from freshly built messages, and
+    ``replay_cache`` supplies already-recorded results for side-effecting tools
+    so replaying never repeats their side effects.
+    """
 
     registry = get_tool_registry()
     tools = registry.list_tools()
@@ -358,7 +559,13 @@ async def _execute_tool_loop(
         request=request,
     )
 
-    plan = agent_plan(request).model_copy(
+    base_plan = (
+        resume.plan
+        if resume is not None and resume.plan is not None
+        else agent_plan(request)
+    )
+
+    plan = base_plan.model_copy(
         update={
             "planner_mode": "agent_native_tool_loop",
             "plan_summary": (
@@ -368,13 +575,47 @@ async def _execute_tool_loop(
         }
     )
 
-    messages = list(messages)
+    tools_by_name = {tool.name: tool for tool in tools}
 
-    trace: list[PlanExecutionStep] = []
-    history: list[dict[str, object]] = []
-    evidence_items: list[EvidenceItem] = []
+    if resume is not None:
+        # Restored from a checkpoint: the transcript, evidence and step cursor
+        # come back exactly as they were, so earlier work is not repeated.
+        messages = [dict(message) for message in resume.messages] or list(messages)
+        trace: list[PlanExecutionStep] = list(resume.trace)
+        history: list[dict[str, object]] = list(resume.history)
+        evidence_items: list[EvidenceItem] = list(resume.evidence_items)
+        final_text = resume.final_text
+        start_step = max(resume.step_number, 0) + 1
+        checkpoint_context = resume.context or context
+    else:
+        messages = list(messages)
+        trace = []
+        history = []
+        evidence_items = []
+        final_text = ""
+        start_step = 1
+        checkpoint_context = context
 
-    final_text = ""
+    cache = dict(replay_cache or {})
+    idempotency_scope = (
+        idempotency_scope
+        or (recorder.run.id if recorder is not None else request.session_id)
+    )
+
+    def snapshot(plan_value: PlanTasksResponse | None = None) -> dict[str, Any]:
+        return build_checkpoint_snapshot(
+            request=request,
+            messages=messages,
+            history=history,
+            evidence_items=evidence_items,
+            trace=trace,
+            step_number=step_number,
+            plan=plan if plan_value is None else plan_value,
+            final_text=final_text,
+            context=checkpoint_context,
+        )
+
+    step_number = start_step
 
     def append_step(step: PlanExecutionStep) -> None:
         trace.append(step)
@@ -383,9 +624,29 @@ async def _execute_tool_loop(
             on_step(step)
 
     for step_number in range(
-        1,
+        start_step,
         max(settings.agent_max_steps, 1) + 1,
     ):
+        if recorder is not None:
+            await recorder.record(
+                TraceEventDraft(
+                    event_type=EVENT_LLM_REQUEST,
+                    name=f"LLM request · step {step_number}",
+                    input={
+                        "model": getattr(chat, "model", "") or settings.llm_model,
+                        "messages": list(messages),
+                        "tools": sorted(tools_by_name),
+                    },
+                    metadata={
+                        "step": step_number,
+                        "message_count": len(messages),
+                        "resumed": resume is not None,
+                    },
+                )
+            )
+
+        llm_started_at = time.perf_counter()
+
         try:
             turn = await chat.complete(
                 messages,
@@ -403,11 +664,68 @@ async def _execute_tool_loop(
                 step_number,
                 exc,
             )
+            if recorder is not None:
+                await recorder.record(
+                    TraceEventDraft(
+                        event_type=EVENT_ERROR,
+                        name=f"LLM call failed · step {step_number}",
+                        input={"step": step_number},
+                        output={
+                            "error": str(exc),
+                            "error_type": type(exc).__name__,
+                        },
+                        metadata={"step": step_number, "stage": "llm", "recoverable": True},
+                        latency_ms=(time.perf_counter() - llm_started_at) * 1000,
+                    )
+                )
             break
+
+        llm_latency_ms = (time.perf_counter() - llm_started_at) * 1000
+
+        if recorder is not None:
+            await recorder.record(
+                TraceEventDraft(
+                    event_type=EVENT_LLM_RESPONSE,
+                    name=f"LLM response · step {step_number}",
+                    input={"step": step_number},
+                    output={
+                        "content": turn.content,
+                        "finish_reason": turn.finish_reason,
+                        "tool_calls": [
+                            {
+                                "id": call.id,
+                                "name": call.name,
+                                "arguments": call.arguments,
+                                "parse_error": call.parse_error,
+                            }
+                            for call in turn.tool_calls
+                        ],
+                    },
+                    metadata={
+                        "step": step_number,
+                        "tool_call_count": len(turn.tool_calls),
+                    },
+                    latency_ms=llm_latency_ms,
+                    token_usage=dict(turn.usage or {}),
+                )
+            )
 
         # No tool call means the model has produced its final answer.
         if not turn.tool_calls:
             final_text = turn.content.strip()
+
+            if recorder is not None:
+                await recorder.record(
+                    TraceEventDraft(
+                        event_type=EVENT_AGENT_DECISION,
+                        name="Agent decided to answer",
+                        output={
+                            "decision": "final_answer",
+                            "thought": turn.content,
+                        },
+                        metadata={"step": step_number},
+                    )
+                )
 
             append_step(
                 PlanExecutionStep(
@@ -427,6 +745,20 @@ async def _execute_tool_loop(
             )
 
             break
+
+        if recorder is not None:
+            await recorder.record(
+                TraceEventDraft(
+                    event_type=EVENT_AGENT_DECISION,
+                    name="Agent decided to call tools",
+                    output={
+                        "decision": "tool_calls",
+                        "thought": turn.content,
+                        "tools": [call.name for call in turn.tool_calls],
+                    },
+                    metadata={"step": step_number},
+                )
+            )
 
         # Keep the assistant tool-call message in the model transcript.
         messages.append(
@@ -469,6 +801,46 @@ async def _execute_tool_loop(
                 }
             )
 
+            # Idempotency: the same tool + arguments inside the same run family
+            # always produces the same key, so a replay can recognise a
+            # side-effecting call it has already performed.
+            idempotency_key = make_idempotency_key(
+                idempotency_scope,
+                call.name,
+                call.arguments,
+            )
+            tool_definition = tools_by_name.get(call.name)
+            read_only = bool(getattr(tool_definition, "read_only", True))
+            replay_entry = cache.get(idempotency_key) if not read_only else None
+
+            call_event = None
+
+            if recorder is not None:
+                call_event = await recorder.record(
+                    TraceEventDraft(
+                        event_type=EVENT_TOOL_CALL,
+                        name=f"Tool call: {call.name}",
+                        input={
+                            "tool_name": call.name,
+                            "arguments": call.arguments,
+                            "raw_arguments": call.raw_arguments,
+                        },
+                        metadata={
+                            "step": step_number,
+                            "call_index": call_index,
+                            "tool_call_id": call.id,
+                            "idempotency_key": idempotency_key,
+                            "read_only": read_only,
+                        },
+                    )
+                )
+
+            tool_started_at = time.perf_counter()
+            replayed = replay_entry is not None
+            # Evidence contributed by this call alone, so a checkpoint can later
+            # hand the recorded result back verbatim.
+            added_evidence: list[EvidenceItem] = []
+
             if call.parse_error:
                 observation_summary = "工具参数解析失败"
                 observation_content = call.parse_error
@@ -493,6 +865,23 @@ async def _execute_tool_loop(
                     ensure_ascii=False,
                     default=str,
                 )
+
+            elif replayed:
+                # A previous execution of this exact side-effecting call is on
+                # record: reuse its result instead of performing it twice.
+                observation_summary = str(replay_entry.get("summary") or "")
+                observation_content = str(replay_entry.get("content") or "")
+                observation_status = str(replay_entry.get("status") or "completed")
+
+                metadata = dict(replay_entry.get("metadata") or {})
+
+                tool_message_content = str(replay_entry.get("tool_message") or "")
+
+                added_evidence = [
+                    EvidenceItem.model_validate(item)
+                    for item in replay_entry.get("evidence_items") or []
+                ]
+                evidence_items.extend(added_evidence)
 
             else:
                 try:
@@ -519,10 +908,12 @@ async def _execute_tool_loop(
                     )
 
                 else:
-                    evidence_items = append_agent_evidence(
+                    merged_evidence = append_agent_evidence(
                         evidence_items,
                         result.evidence_items,
                     )
+                    added_evidence = merged_evidence[len(evidence_items):]
+                    evidence_items = merged_evidence
 
                     observation_summary = result.summary
                     observation_content = result.content
@@ -533,6 +924,8 @@ async def _execute_tool_loop(
                     tool_message_content = (
                         _serialize_success(result)
                     )
+
+            tool_latency_ms = (time.perf_counter() - tool_started_at) * 1000
 
             # Feed the tool result back to the model.
             messages.append(
@@ -578,6 +971,67 @@ async def _execute_tool_loop(
                     ],
                 )
             )
+
+            if recorder is not None:
+                if observation_status == "failed":
+                    await recorder.record(
+                        TraceEventDraft(
+                            event_type=EVENT_ERROR,
+                            name=f"Tool failed: {call.name}",
+                            output={
+                                "summary": observation_summary,
+                                "content": observation_content,
+                                "metadata": metadata,
+                            },
+                            metadata={
+                                "step": step_number,
+                                "tool_call_id": call.id,
+                                "stage": "tool",
+                            },
+                            parent_event_id=(
+                                call_event.event_id if call_event is not None else None
+                            ),
+                        )
+                    )
+
+                # Checkpoint the state right after this observation: a replay
+                # from here resumes at the next model turn without re-running
+                # anything above it.
+                await recorder.record(
+                    TraceEventDraft(
+                        event_type=EVENT_TOOL_RESULT,
+                        name=f"Tool result: {call.name}",
+                        input={
+                            "tool_call_id": call.id,
+                            "arguments": call.arguments,
+                        },
+                        output={
+                            "ok": observation_status == "completed",
+                            "status": observation_status,
+                            "summary": observation_summary,
+                            "content": observation_content,
+                            "metadata": metadata,
+                            "tool_name": call.name,
+                            "tool_call_id": call.id,
+                            "tool_message": tool_message_content,
+                            "evidence_items": [
+                                item.model_dump() for item in added_evidence
+                            ],
+                        },
+                        metadata={
+                            "step": step_number,
+                            "tool_call_id": call.id,
+                            "idempotency_key": idempotency_key,
+                            "read_only": read_only,
+                            "replayed": replayed,
+                        },
+                        latency_ms=tool_latency_ms,
+                        parent_event_id=(
+                            call_event.event_id if call_event is not None else None
+                        ),
+                    ),
+                    checkpoint=snapshot(),
+                )
 
     # If the native loop ended without a usable final answer,
     # synthesize one from the collected history/evidence.
@@ -701,6 +1155,28 @@ async def _execute_tool_loop(
             "replan_reason": "",
         }
     )
+
+    if recorder is not None:
+        await recorder.record(
+            TraceEventDraft(
+                event_type=EVENT_FINAL_ANSWER,
+                name="Final answer",
+                output={
+                    "answer": answer.answer,
+                    "citations": [
+                        citation.model_dump() for citation in answer.citations
+                    ],
+                    "direct_llm_fallback": direct_fallback_used,
+                    "evidence_count": len(evidence_items),
+                },
+                metadata={
+                    "step_number": step_number,
+                    "action_count": action_count,
+                    "observation_count": observation_count,
+                },
+            ),
+            checkpoint=snapshot(plan_value=plan),
+        )
 
     return (
         plan,

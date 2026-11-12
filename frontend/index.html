@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Research Copilot</title>
-    <link rel="stylesheet" href="/static/styles.css?v=20260428-agent" />
+    <link rel="stylesheet" href="/static/styles.css?v=20261111-trace" />
   </head>
   <body>
     <div class="app-shell" id="app-shell">
@@ -134,8 +134,58 @@
           <div class="asset-list" id="asset-list"></div>
         </div>
       </aside>
+
+      <div class="trace-backdrop" id="trace-backdrop" hidden></div>
+      <aside class="trace-drawer" id="trace-drawer" hidden>
+        <header class="trace-drawer-header">
+          <div class="trace-drawer-heading">
+            <div class="drawer-label">执行轨迹</div>
+            <h2 id="trace-drawer-title">执行时间线</h2>
+            <div class="trace-drawer-meta" id="trace-drawer-meta"></div>
+          </div>
+          <button class="drawer-close" id="trace-close-button" type="button">关闭</button>
+        </header>
+
+        <div class="branch-nav" id="trace-branch-nav"></div>
+
+        <div class="trace-timeline" id="trace-timeline"></div>
+
+        <section class="trace-detail" id="trace-detail" hidden>
+          <header class="trace-detail-header">
+            <div>
+              <div class="trace-detail-type" id="trace-detail-type"></div>
+              <h3 id="trace-detail-title"></h3>
+              <div class="trace-detail-meta" id="trace-detail-meta"></div>
+            </div>
+            <button class="drawer-close" id="trace-detail-close" type="button">收起</button>
+          </header>
+          <div class="trace-detail-body" id="trace-detail-body"></div>
+          <div class="trace-detail-actions">
+            <button class="ghost-button" id="trace-replay-button" type="button">从此处重放</button>
+            <button class="dark-button" id="trace-fork-button" type="button">从此处分叉</button>
+          </div>
+        </section>
+      </aside>
+
+      <div class="fork-backdrop" id="fork-backdrop" hidden></div>
+      <div class="fork-modal" id="fork-modal" hidden role="dialog" aria-modal="true" aria-labelledby="fork-modal-title">
+        <h2 id="fork-modal-title">从此处分叉</h2>
+        <p class="fork-summary" id="fork-summary"></p>
+        <label class="field">
+          <span>附加指令</span>
+          <textarea
+            id="fork-instruction"
+            rows="4"
+            placeholder="描述分支要探索的新方向，例如：换一个更保守的策略重新论证"
+          ></textarea>
+        </label>
+        <div class="fork-actions">
+          <button class="ghost-button" id="fork-cancel-button" type="button">取消</button>
+          <button class="dark-button" id="fork-submit-button" type="button">创建分支</button>
+        </div>
+      </div>
     </div>
 
-    <script src="/static/app.js?v=20260428-agent"></script>
+    <script src="/static/app.js?v=20261111-trace"></script>
   </body>
 </html>

@@ -10,6 +10,15 @@ const state = {
   streamingRun: null,
   assets: [],
   assetDrawerOpen: false,
+  // run_id -> { loading, data, error } for the execution timeline
+  traces: {},
+  // run_id of the run whose timeline drawer is open
+  traceRunId: "",
+  traceDrawerOpen: false,
+  // the event shown inside the timeline drawer
+  traceDrawer: null,
+  // { runId, eventId } of the event the fork modal will branch from
+  forkTarget: null,
 };
 
 const sessionListEl = document.getElementById("session-list");
@@ -30,6 +39,27 @@ const assetResetButton = document.getElementById("asset-reset");
 const assetUploadForm = document.getElementById("asset-upload-form");
 const assetListEl = document.getElementById("asset-list");
 const assetUploadSubmitEl = assetUploadForm.querySelector('button[type="submit"]');
+const traceBackdropEl = document.getElementById("trace-backdrop");
+const traceDrawerEl = document.getElementById("trace-drawer");
+const traceDrawerTitleEl = document.getElementById("trace-drawer-title");
+const traceDrawerMetaEl = document.getElementById("trace-drawer-meta");
+const traceBranchNavEl = document.getElementById("trace-branch-nav");
+const traceTimelineEl = document.getElementById("trace-timeline");
+const traceCloseButton = document.getElementById("trace-close-button");
+const traceDetailEl = document.getElementById("trace-detail");
+const traceDetailTypeEl = document.getElementById("trace-detail-type");
+const traceDetailTitleEl = document.getElementById("trace-detail-title");
+const traceDetailMetaEl = document.getElementById("trace-detail-meta");
+const traceDetailBodyEl = document.getElementById("trace-detail-body");
+const traceDetailCloseButton = document.getElementById("trace-detail-close");
+const traceReplayButton = document.getElementById("trace-replay-button");
+const traceForkButton = document.getElementById("trace-fork-button");
+const forkBackdropEl = document.getElementById("fork-backdrop");
+const forkModalEl = document.getElementById("fork-modal");
+const forkSummaryEl = document.getElementById("fork-summary");
+const forkInstructionEl = document.getElementById("fork-instruction");
+const forkCancelButton = document.getElementById("fork-cancel-button");
+const forkSubmitButton = document.getElementById("fork-submit-button");
 
 async function request(url, options = {}) {
   const isFormData = options.body instanceof FormData;
@@ -143,6 +173,462 @@ function formatTime(value) {
   ).padStart(2, "0")}`;
 }
 
+// ---------------------------------------------------------------------------
+// Agent execution timeline, replay and fork
+// ---------------------------------------------------------------------------
+
+const AGENT_EVENT_META = {
+  USER_MESSAGE: { icon: "✎", label: "用户输入" },
+  RESUME: { icon: "↺", label: "恢复检查点" },
+  LLM_REQUEST: { icon: "→", label: "模型请求" },
+  LLM_RESPONSE: { icon: "←", label: "模型响应" },
+  AGENT_DECISION: { icon: "◆", label: "Agent 决策" },
+  TOOL_CALL: { icon: "⚙", label: "工具调用" },
+  TOOL_RESULT: { icon: "✓", label: "工具结果" },
+  STATE_UPDATE: { icon: "◇", label: "状态更新" },
+  ERROR: { icon: "!", label: "异常" },
+  FINAL_ANSWER: { icon: "★", label: "最终答案" },
+  MEMORY_WRITE: { icon: "▤", label: "记忆写入" },
+  RUN_COMPLETED: { icon: "■", label: "Run 完成" },
+};
+
+function agentEventMeta(eventType) {
+  return AGENT_EVENT_META[eventType] || { icon: "·", label: eventType || "事件" };
+}
+
+function previewText(value, limit) {
+  const text = String(value == null ? "" : value)
+    .replace(/\s+/g, " ")
+    .trim();
+  return text.length > limit ? `${text.slice(0, limit)}…` : text;
+}
+
+function formatDuration(latencyMs) {
+  const value = Number(latencyMs || 0);
+  if (!value) {
+    return "";
+  }
+  return value >= 1000 ? `${(value / 1000).toFixed(2)}s` : `${Math.round(value)}ms`;
+}
+
+function formatTokenUsage(usage) {
+  if (!usage || !Object.keys(usage).length) {
+    return "";
+  }
+  const total = Number(usage.total_tokens || 0);
+  return total ? `${total} tokens` : "";
+}
+
+function runEventSummary(event) {
+  const input = event.input || {};
+  const output = event.output || {};
+  const meta = agentEventMeta(event.event_type);
+  switch (event.event_type) {
+    case "USER_MESSAGE":
+      return previewText(input.user_query, 80);
+    case "TOOL_CALL":
+      return previewText(input.tool_name, 60);
+    case "TOOL_RESULT":
+    case "ERROR":
+      return previewText(output.summary || output.error || output.content, 90) || meta.label;
+    case "LLM_RESPONSE":
+    case "FINAL_ANSWER":
+    case "AGENT_DECISION":
+      return previewText(output.content || output.thought, 90) || meta.label;
+    case "RESUME":
+      return previewText(event.name, 90);
+    default:
+      return previewText(event.name, 90) || meta.label;
+  }
+}
+
+function runOriginLabel(run) {
+  if (run.origin === "replay") {
+    return "重放";
+  }
+  if (run.origin === "fork") {
+    return "分支";
+  }
+  return "用户";
+}
+
+function findRun(runId) {
+  if (state.streamingRun && state.streamingRun.id === runId) {
+    return state.streamingRun;
+  }
+  return state.runs.find((run) => run.id === runId) || null;
+}
+
+function currentTraceRun() {
+  // The drawer can outlive a session switch, so fall back to the run returned
+  // by the trace endpoint when the chat list no longer holds it.
+  const cached = state.traces[state.traceRunId];
+  return findRun(state.traceRunId) || (cached && cached.data ? cached.data.run : null);
+}
+
+function runTraceEvents(run) {
+  if (!run) {
+    return [];
+  }
+  if (Array.isArray(run.agent_events)) {
+    return run.agent_events;
+  }
+  const cached = state.traces[run.id];
+  return (cached && cached.data && cached.data.events) || [];
+}
+
+function renderRunActions(run) {
+  const events = runTraceEvents(run);
+  const badges = [];
+  if (run.origin && run.origin !== "user") {
+    badges.push(`<span class="origin-badge">${escapeHtml(runOriginLabel(run))}</span>`);
+  }
+  if (run.parent_run_id) {
+    badges.push(
+      `<button class="branch-badge" type="button" data-open-trace="${escapeHtml(run.parent_run_id)}">来自 Run ${escapeHtml(
+        shortRunId(run.parent_run_id),
+      )}</button>`,
+    );
+  }
+  return `
+    <div class="run-actions">
+      <button class="trace-open-button" type="button" data-open-trace="${escapeHtml(run.id)}">
+        <span class="trace-dot"></span>执行时间线${events.length ? ` · ${events.length}` : ""}
+      </button>
+      ${badges.join("")}
+    </div>
+  `;
+}
+
+function shortRunId(runId) {
+  const text = String(runId || "");
+  return text.length > 12 ? text.slice(-8) : text;
+}
+
+async function loadRunTrace(runId) {
+  state.traces[runId] = { loading: true, data: null, error: "" };
+  try {
+    const data = await request(`/api/v1/runs/${runId}/trace`);
+    state.traces[runId] = { loading: false, data, error: "" };
+  } catch (error) {
+    state.traces[runId] = { loading: false, data: null, error: error.message };
+  }
+}
+
+async function openRunTrace(runId) {
+  if (!runId) {
+    return;
+  }
+  if (state.traceRunId !== runId) {
+    state.traceDrawer = null;
+  }
+  state.traceRunId = runId;
+  toggleTraceDrawer(true);
+  const run = findRun(runId);
+  if (!run || (run.status !== "streaming" && !state.traces[runId])) {
+    await loadRunTrace(runId);
+  }
+  renderAll();
+  renderTraceDrawer();
+}
+
+function toggleTraceDrawer(forceOpen) {
+  const shouldOpen = typeof forceOpen === "boolean" ? forceOpen : !state.traceRunId;
+  state.traceDrawerOpen = shouldOpen;
+  if (!shouldOpen) {
+    state.traceRunId = "";
+    state.traceDrawer = null;
+  }
+  traceDrawerEl.hidden = !shouldOpen;
+  traceBackdropEl.hidden = !shouldOpen;
+  document.body.classList.toggle("drawer-open", shouldOpen || state.assetDrawerOpen);
+}
+
+function renderTraceDrawer() {
+  if (!state.traceRunId) {
+    return;
+  }
+  const run = currentTraceRun();
+  const cached = state.traces[state.traceRunId] || { loading: false, data: null, error: "" };
+  const trace = cached.data;
+  const detailRun = trace ? trace.run : run;
+  const events = runTraceEvents(run || detailRun);
+
+  traceDrawerTitleEl.textContent = detailRun && detailRun.query
+    ? previewText(detailRun.query, 60)
+    : "执行时间线";
+
+  const metaParts = [];
+  if (detailRun) {
+    metaParts.push(`Run ${shortRunId(detailRun.id)}`);
+    metaParts.push(runOriginLabel(detailRun));
+    metaParts.push(`第 ${detailRun.sequence_id} 轮`);
+    if (detailRun.status) {
+      metaParts.push(detailRun.status);
+    }
+  }
+  metaParts.push(`${events.length} 个事件`);
+  traceDrawerMetaEl.textContent = metaParts.join(" · ");
+
+  const branchLinks = [];
+  if (trace && trace.parent_run) {
+    branchLinks.push(
+      `<button class="branch-link" type="button" data-open-trace="${escapeHtml(trace.parent_run.id)}">
+        ↑ 父 Run · 第 ${escapeHtml(String(trace.parent_run.sequence_id))} 轮
+      </button>`,
+    );
+  }
+  (trace && trace.child_runs ? trace.child_runs : []).forEach((child) => {
+    branchLinks.push(
+      `<button class="branch-link" type="button" data-open-trace="${escapeHtml(child.id)}">
+        ↳ ${escapeHtml(runOriginLabel(child))} · 第 ${escapeHtml(String(child.sequence_id))} 轮
+      </button>`,
+    );
+  });
+  traceBranchNavEl.innerHTML = branchLinks.length
+    ? `<span class="branch-nav-label">分支关系</span>${branchLinks.join("")}`
+    : "";
+
+  if (cached.error) {
+    traceTimelineEl.innerHTML = `<div class="empty-list">${escapeHtml(cached.error)}</div>`;
+    traceDetailEl.hidden = true;
+    return;
+  }
+  if (cached.loading && !events.length) {
+    traceTimelineEl.innerHTML = `<div class="thinking-placeholder">正在读取执行事件…</div>`;
+    traceDetailEl.hidden = true;
+    return;
+  }
+  if (!events.length) {
+    traceTimelineEl.innerHTML = `<div class="empty-list">这个 Run 还没有记录执行事件。</div>`;
+    traceDetailEl.hidden = true;
+    return;
+  }
+
+  traceTimelineEl.innerHTML = events
+    .map((event) => {
+      const meta = agentEventMeta(event.event_type);
+      const latency = formatDuration(event.latency_ms);
+      const tokens = formatTokenUsage(event.token_usage);
+      const stats = [latency, tokens].filter(Boolean).join(" · ");
+      const isActive = state.traceDrawer && state.traceDrawer.event_id === event.event_id;
+      return `
+        <button class="timeline-item ${isActive ? "active" : ""}" type="button" data-event-id="${escapeHtml(
+          event.event_id,
+        )}">
+          <span class="timeline-index">${escapeHtml(String(event.sequence_no))}</span>
+          <span class="timeline-main">
+            <span class="timeline-head">
+              <span class="trace-event-type">${escapeHtml(meta.icon)} ${escapeHtml(meta.label)}</span>
+              ${event.has_checkpoint ? '<span class="checkpoint-dot" title="此事件带有可恢复检查点"></span>' : ""}
+              ${stats ? `<span class="timeline-stats">${escapeHtml(stats)}</span>` : ""}
+            </span>
+            <span class="timeline-summary">${escapeHtml(runEventSummary(event))}</span>
+          </span>
+        </button>
+      `;
+    })
+    .join("");
+
+  renderTraceEventDetail(events.find((event) => state.traceDrawer && event.event_id === state.traceDrawer.event_id));
+}
+
+function renderTraceEventDetail(event) {
+  const run = currentTraceRun();
+  if (!event) {
+    traceDetailEl.hidden = true;
+    return;
+  }
+  state.traceDrawer = event;
+  const meta = agentEventMeta(event.event_type);
+  const metaText = [
+    `#${event.sequence_no}`,
+    formatTime(event.created_at),
+    formatDuration(event.latency_ms),
+    formatTokenUsage(event.token_usage),
+    event.has_checkpoint ? "已存检查点" : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
+  traceDetailTypeEl.textContent = `${meta.icon} ${meta.label}`;
+  traceDetailTitleEl.textContent = event.name || meta.label;
+  traceDetailMetaEl.textContent = metaText;
+  traceDetailBodyEl.innerHTML = `
+    ${renderTracePayload("输入", event.input)}
+    ${renderTracePayload("输出", event.output)}
+    ${renderTracePayload("上下文", event.metadata)}
+  `;
+  const canTravel = Boolean(run && run.status !== "streaming" && run.id === state.traceRunId);
+  traceReplayButton.disabled = !canTravel;
+  traceForkButton.disabled = !canTravel;
+  traceReplayButton.dataset.eventId = event.event_id;
+  traceForkButton.dataset.eventId = event.event_id;
+  traceDetailEl.hidden = false;
+}
+
+function renderTracePayload(title, payload) {
+  if (!payload || !Object.keys(payload).length) {
+    return "";
+  }
+  let text;
+  try {
+    text = JSON.stringify(payload, null, 2);
+  } catch (error) {
+    text = String(payload);
+  }
+  const truncated = text.length > 6000;
+  return `
+    <details class="trace-payload">
+      <summary>${escapeHtml(title)}</summary>
+      <pre>${escapeHtml(truncated ? `${text.slice(0, 6000)}\n…` : text)}</pre>
+    </details>
+  `;
+}
+
+function openForkModal(eventId) {
+  const run = currentTraceRun();
+  if (!run || !eventId) {
+    return;
+  }
+  state.forkTarget = { runId: run.id, eventId };
+  forkSummaryEl.textContent = `来源 Run ${shortRunId(run.id)} · 事件 #${eventId.slice(-8)}`;
+  forkInstructionEl.value = "";
+  forkModalEl.hidden = false;
+  forkBackdropEl.hidden = false;
+  forkInstructionEl.focus();
+}
+
+function closeForkModal() {
+  state.forkTarget = null;
+  forkModalEl.hidden = true;
+  forkBackdropEl.hidden = true;
+}
+
+async function replayFromEvent(eventId) {
+  const run = currentTraceRun();
+  if (!run || !eventId) {
+    return;
+  }
+  if (!confirm("从该步骤重新执行？会创建一个新的 Run，原 Run 保持不变。")) {
+    return;
+  }
+  toggleTraceDrawer(false);
+  await streamTimeTravel(
+    `/api/v1/runs/${run.id}/replay/stream`,
+    { event_id: eventId },
+    { query: run.query, sessionId: run.session_id, sequenceId: run.sequence_id, origin: "replay", parentRunId: run.id },
+  );
+}
+
+async function submitFork() {
+  const target = state.forkTarget;
+  const instruction = forkInstructionEl.value.trim();
+  if (!target) {
+    return;
+  }
+  if (!instruction) {
+    alert("请填写附加指令。");
+    return;
+  }
+  const run = currentTraceRun();
+  closeForkModal();
+  toggleTraceDrawer(false);
+  await streamTimeTravel(
+    `/api/v1/runs/${target.runId}/fork/stream`,
+    { event_id: target.eventId, instruction },
+    {
+      query: instruction,
+      sessionId: run ? run.session_id : "",
+      sequenceId: run ? run.sequence_id : 0,
+      origin: "fork",
+      parentRunId: target.runId,
+    },
+  );
+}
+
+async function streamTimeTravel(url, payload, options) {
+  const streaming = createStreamingRun(options.query || "", options.sessionId, (options.sequenceId || 0) + 1);
+  streaming.origin = options.origin;
+  streaming.parent_run_id = options.parentRunId || null;
+  streaming.agent_events = [];
+  state.streamingRun = streaming;
+  renderAll();
+  scrollChatToBottom();
+  try {
+    await streamRequest(url, payload, async (event) => {
+      const current = state.streamingRun;
+      if (!current) {
+        return;
+      }
+      if (event.type === "branch") {
+        current.origin = event.origin || current.origin;
+        current.parent_run_id = event.parent_run_id || current.parent_run_id;
+        current.forked_from_event_id = event.forked_from_event_id || null;
+        current.sequence_id = event.sequence_id || current.sequence_id;
+        if (event.run_id) {
+          current.id = event.run_id;
+        }
+        if (event.session_id && event.session_id !== state.selectedSessionId) {
+          state.selectedSessionId = event.session_id;
+          await loadSessions();
+          state.selectedSessionId = event.session_id;
+          await loadSessionRuns();
+        }
+      }
+      if (event.type === "plan" && event.plan) {
+        current.plan = { ...current.plan, ...event.plan };
+      }
+      if (event.type === "agent_event" && event.event) {
+        current.agent_events.push(event.event);
+        if (state.traceRunId === current.id) {
+          renderTraceDrawer();
+        }
+      }
+      if (event.type === "trace" && event.step) {
+        current.plan.execution_trace = [...current.plan.execution_trace, event.step];
+      }
+      if (event.type === "solver_summary") {
+        current.plan.solver_summary = event.solver_summary || "";
+        current.plan.replan_count = event.replan_count || 0;
+        current.plan.replan_reason = event.replan_reason || "";
+      }
+      if (event.type === "answer_delta") {
+        current.answer.answer = event.answer || `${current.answer.answer}${event.delta || ""}`;
+      }
+      if (event.type === "complete") {
+        const finishedRun = event.run;
+        await loadSessions();
+        await loadSessionRuns();
+        state.streamingRun = null;
+        if (finishedRun) {
+          state.traces[finishedRun.id] = {
+            loading: false,
+            error: "",
+            data: { run: finishedRun, events: current.agent_events, parent_run: null, child_runs: [] },
+          };
+        }
+      }
+      if (event.type === "error") {
+        current.status = "failed";
+        current.error = event.detail || "时间旅行失败";
+        state.streamingRun = null;
+      }
+      renderAll();
+      scrollChatToBottom();
+    });
+  } catch (error) {
+    if (state.streamingRun) {
+      state.streamingRun.status = "failed";
+      state.streamingRun.error = error.message;
+    }
+    alert(error.message);
+  } finally {
+    state.streamingRun = null;
+    renderAll();
+  }
+}
+
 function selectedSession() {
   return state.sessions.find((session) => session.id === state.selectedSessionId) || null;
 }
@@ -203,7 +689,7 @@ function toggleAssetDrawer(forceOpen) {
   assetDrawerEl.hidden = !state.assetDrawerOpen;
   assetBackdropEl.hidden = !state.assetDrawerOpen;
   assetToggleButton.classList.toggle("active", state.assetDrawerOpen);
-  document.body.classList.toggle("drawer-open", state.assetDrawerOpen);
+  document.body.classList.toggle("drawer-open", state.assetDrawerOpen || state.traceDrawerOpen);
 }
 
 function renderHeader() {
@@ -354,6 +840,7 @@ function renderChat() {
           <div class="assistant-row">
             <div class="assistant-avatar">AI</div>
             <div class="assistant-block">
+              ${renderRunActions(run)}
               ${renderExecutionTrace(run)}
               <div class="assistant-body">
                 ${renderMarkdown(run.answer?.answer || (run.status === "streaming" ? "正在整理答案…" : ""))}
@@ -491,6 +978,8 @@ function createStreamingRun(query, sessionId, sequenceId) {
     sequence_id: sequenceId,
     query,
     status: "streaming",
+    origin: "user",
+    agent_events: [],
     answer: { answer: "", citations: [] },
     plan: {
       planner_mode: plannerModeForStreamingRun(),
@@ -573,6 +1062,21 @@ async function runTurn(query) {
       if (event.type === "plan" && event.plan) {
         state.streamingRun.plan = { ...state.streamingRun.plan, ...event.plan };
       }
+      if (event.type === "agent_event" && event.event) {
+        state.streamingRun.agent_events.push(event.event);
+        // The recorder knows the persisted run id; adopt it so the timeline
+        // drawer can address the same run once the turn is saved.
+        if (event.event.run_id && state.streamingRun.id !== event.event.run_id) {
+          const previousId = state.streamingRun.id;
+          state.streamingRun.id = event.event.run_id;
+          if (state.traceRunId === previousId) {
+            state.traceRunId = event.event.run_id;
+          }
+        }
+        if (state.traceRunId === state.streamingRun.id) {
+          renderTraceDrawer();
+        }
+      }
       if (event.type === "trace" && event.step) {
         state.streamingRun.plan.execution_trace = [...state.streamingRun.plan.execution_trace, event.step];
       }
@@ -622,6 +1126,79 @@ assetCloseButton.addEventListener("click", () => {
 
 assetBackdropEl.addEventListener("click", () => {
   toggleAssetDrawer(false);
+});
+
+chatStreamEl.addEventListener("click", async (event) => {
+  const trigger = event.target.closest("[data-open-trace]");
+  if (!trigger) {
+    return;
+  }
+  await openRunTrace(trigger.dataset.openTrace);
+});
+
+traceTimelineEl.addEventListener("click", (event) => {
+  const item = event.target.closest("[data-event-id]");
+  if (!item) {
+    return;
+  }
+  const run = currentTraceRun();
+  const target = runTraceEvents(run).find((entry) => entry.event_id === item.dataset.eventId);
+  if (!target) {
+    return;
+  }
+  renderTraceEventDetail(target);
+  traceTimelineEl.querySelectorAll(".timeline-item").forEach((element) => {
+    element.classList.toggle("active", element.dataset.eventId === target.event_id);
+  });
+});
+
+traceCloseButton.addEventListener("click", () => {
+  toggleTraceDrawer(false);
+  renderAll();
+});
+
+traceBackdropEl.addEventListener("click", () => {
+  toggleTraceDrawer(false);
+  renderAll();
+});
+
+traceDetailCloseButton.addEventListener("click", () => {
+  state.traceDrawer = null;
+  renderTraceDrawer();
+});
+
+traceBranchNavEl.addEventListener("click", async (event) => {
+  const link = event.target.closest("[data-open-trace]");
+  if (link) {
+    await openRunTrace(link.dataset.openTrace);
+  }
+});
+
+traceReplayButton.addEventListener("click", async () => {
+  await replayFromEvent(traceReplayButton.dataset.eventId);
+});
+
+traceForkButton.addEventListener("click", () => {
+  openForkModal(traceForkButton.dataset.eventId);
+});
+
+forkCancelButton.addEventListener("click", () => {
+  closeForkModal();
+});
+
+forkBackdropEl.addEventListener("click", () => {
+  closeForkModal();
+});
+
+forkSubmitButton.addEventListener("click", async () => {
+  await submitFork();
+});
+
+forkInstructionEl.addEventListener("keydown", async (event) => {
+  if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+    event.preventDefault();
+    await submitFork();
+  }
 });
 
 assetResetButton.addEventListener("click", () => {
@@ -891,7 +1468,19 @@ composerQueryEl.addEventListener("keydown", async (event) => {
 });
 
 window.addEventListener("keydown", (event) => {
-  if (event.key === "Escape" && state.assetDrawerOpen) {
+  if (event.key !== "Escape") {
+    return;
+  }
+  if (!forkModalEl.hidden) {
+    closeForkModal();
+    return;
+  }
+  if (state.traceDrawerOpen) {
+    toggleTraceDrawer(false);
+    renderAll();
+    return;
+  }
+  if (state.assetDrawerOpen) {
     toggleAssetDrawer(false);
   }
 });

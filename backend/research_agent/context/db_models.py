@@ -112,6 +112,12 @@ class ResearchRun(Base):
     project_id: Mapped[str] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), nullable=False)
     session_id: Mapped[str] = mapped_column(ForeignKey("chat_sessions.id", ondelete="CASCADE"), nullable=False)
     todo_id: Mapped[str | None] = mapped_column(ForeignKey("todos.id", ondelete="SET NULL"), nullable=True)
+    # Branch lineage. A replay/fork run points back at the run it was restored
+    # from, and at the exact event whose checkpoint supplied the state.
+    parent_run_id: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    forked_from_event_id: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    origin: Mapped[str] = mapped_column(String(16), default="user", nullable=False)
+    fork_instruction: Mapped[str] = mapped_column(Text, default="", nullable=False)
     sequence_id: Mapped[int] = mapped_column(nullable=False)
     query: Mapped[str] = mapped_column(Text, nullable=False)
     status: Mapped[str] = mapped_column(String(24), default="completed", nullable=False)
@@ -133,6 +139,69 @@ class ResearchRun(Base):
     project: Mapped[Project] = relationship(back_populates="runs")
     session: Mapped[ChatSession] = relationship(back_populates="runs")
     todo: Mapped[Todo | None] = relationship(back_populates="runs")
+    events: Mapped[list["AgentEvent"]] = relationship(
+        back_populates="run",
+        cascade="all, delete-orphan",
+        order_by="AgentEvent.sequence_no",
+    )
+    checkpoints: Mapped[list["AgentCheckpoint"]] = relationship(
+        back_populates="run",
+        cascade="all, delete-orphan",
+    )
+
+
+class AgentEvent(Base):
+    """A single observable step inside one agent run."""
+
+    __tablename__ = "agent_events"
+
+    event_id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    run_id: Mapped[str] = mapped_column(
+        ForeignKey("research_runs.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    parent_event_id: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    sequence_no: Mapped[int] = mapped_column(nullable=False)
+    event_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    name: Mapped[str] = mapped_column(String(160), default="", nullable=False)
+    # Payload columns are named *_payload because `metadata` is reserved by the
+    # declarative base; the API exposes them as input / output / metadata.
+    input_payload: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
+    output_payload: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
+    meta_payload: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
+    latency_ms: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+    token_usage: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+    run: Mapped[ResearchRun] = relationship(back_populates="events")
+    checkpoints: Mapped[list["AgentCheckpoint"]] = relationship(
+        back_populates="event",
+        cascade="all, delete-orphan",
+    )
+
+
+class AgentCheckpoint(Base):
+    """Restorable snapshot of the agent state taken at a key event.
+
+    ``state_snapshot`` holds the data that actually drives the next step of the
+    loop (the model transcript, tool history, evidence, plan and step cursor),
+    not a generic copy of the request.
+    """
+
+    __tablename__ = "agent_checkpoints"
+
+    checkpoint_id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    run_id: Mapped[str] = mapped_column(
+        ForeignKey("research_runs.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    event_id: Mapped[str | None] = mapped_column(
+        ForeignKey("agent_events.event_id", ondelete="CASCADE"), nullable=True, index=True
+    )
+    state_snapshot: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+    run: Mapped[ResearchRun] = relationship(back_populates="checkpoints")
+    event: Mapped[AgentEvent | None] = relationship(back_populates="checkpoints")
+
 
 #保存会话内近期问答、短期上下文
 class WorkingMemoryItem(Base):
