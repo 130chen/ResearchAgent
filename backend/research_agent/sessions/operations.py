@@ -89,6 +89,10 @@ async def delete_session(db: AsyncSession, project_id: str, session_id: str) -> 
             todo.last_run_id = None
     store = MemoryStore(db)
     await store.delete_working(await store.list_working(project_id, session_id))
+    # 短期上下文（原始消息 + 滚动摘要 + 固定保留状态）随会话一起删除。
+    from backend.research_agent.memory.short_term_store import ShortTermStore
+
+    await ShortTermStore(db).clear_session(session_id)
     project = await get_project(db, project_id)
     await db.delete(session)
     touch_project(project)

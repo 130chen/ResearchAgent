@@ -277,3 +277,53 @@ class SemanticMemoryFact(Base):
     project: Mapped[Project] = relationship(back_populates="semantic_memories")
 
 
+# 会话级短期上下文：结构化滚动摘要 + 固定保留状态 + 压缩游标
+#
+# 与长时记忆（episodic / semantic）完全独立：这里只保存“已经压缩掉的历史语义”，
+# 不参与长期记忆抽取，也不进向量库。
+class SessionShortTermState(Base):
+    __tablename__ = "session_short_term_states"
+
+    session_id: Mapped[str] = mapped_column(
+        ForeignKey("chat_sessions.id", ondelete="CASCADE"), primary_key=True
+    )
+    project_id: Mapped[str] = mapped_column(String(40), nullable=False, index=True)
+    # 已经压缩过的最后一条消息游标；同一批消息不会被重复压缩。
+    compacted_through_seq: Mapped[int] = mapped_column(default=0, nullable=False)
+    # 滚动摘要的内容指纹与消息序号区间，用于幂等与审计。
+    summary_source_version: Mapped[int] = mapped_column(default=0, nullable=False)
+    pinned_state: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
+    rolling_summary: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
+    # 压缩元数据：压缩次数、最近一次触发时的令牌数等。
+    meta_payload: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=utc_now,
+        onupdate=utc_now,
+        nullable=False,
+    )
+
+    session: Mapped[ChatSession] = relationship(foreign_keys=[session_id])
+
+
+# 会话原始消息（短期上下文）。压缩覆盖后会删除对应行；与 WorkingMemoryItem
+# 不同，这里保存的是完整对话轮次（user / assistant / tool），而不是问答摘要。
+class ShortTermMessage(Base):
+    __tablename__ = "short_term_messages"
+
+    id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    project_id: Mapped[str] = mapped_column(String(40), nullable=False, index=True)
+    session_id: Mapped[str] = mapped_column(
+        ForeignKey("chat_sessions.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    seq: Mapped[int] = mapped_column(nullable=False)
+    role: Mapped[str] = mapped_column(String(16), nullable=False)
+    content: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    tool_call_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    meta_payload: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+    session: Mapped[ChatSession] = relationship(foreign_keys=[session_id])
+
+

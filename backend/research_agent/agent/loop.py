@@ -63,6 +63,8 @@ from backend.research_agent.context.models import (
     TurnScopedRequest,
 )
 from backend.research_agent.memory.manager import record_turn_memory
+from backend.research_agent.memory.short_term import strip_internal_keys
+from backend.research_agent.memory.short_term_store import ShortTermRuntime
 from backend.research_agent.projects.operations import get_project
 from backend.research_agent.rag.answering import (
     agent_should_use_direct_llm_fallback,
@@ -156,6 +158,7 @@ class PreparedTurn:
     todo: Todo | None
     messages: list[dict[str, str]]
     context: BuildContextResponse
+    short_term: ShortTermRuntime | None = None
 
 
 def _ensure_next_sequence(
@@ -204,6 +207,13 @@ async def _prepare_turn(
 
     assets = await resolve_assets(db)
 
+    # 短期记忆：加载本会话的原始消息；本轮用户消息也进入同一转录。
+    short_term = ShortTermRuntime(db, project.id, session.id)
+    history = await short_term.load_history()
+    history.append(
+        await short_term.append("user", request.user_query)
+    )
+
     #构建message
     messages = await ContextBuilder(
         db,
@@ -212,7 +222,12 @@ async def _prepare_turn(
         session=session,
         assets=assets,
         todo=todo,
+        history=history,
     ).build_messages()
+
+    # 调用模型前检查令牌占用：达到触发线就先压缩，再重组上下文。
+    messages = await short_term.compact(messages, user_query=request.user_query)
+    messages = await short_term.compose(messages)
 
     #Persist the messages built for this turn so the run detail can replay them.
     context = BuildContextResponse(
@@ -220,11 +235,11 @@ async def _prepare_turn(
         session_id=session.id,
         sequence_id=request.sequence_id,
         instruction_context=messages[0]["content"] if messages else "",
-        session_context="",
+        session_context=short_term.block_text(messages),
         evidence_context="",
         task_state_context="",
         memory_context="",
-        packed_context="\n\n".join(message["content"] for message in messages),
+        packed_context="\n\n".join(str(message["content"]) for message in messages),
     )
 
     return PreparedTurn(
@@ -233,6 +248,7 @@ async def _prepare_turn(
         todo=todo,
         messages=messages,
         context=context,
+        short_term=short_term,
     )
 
 
@@ -368,6 +384,7 @@ async def _stream_loop_then_finish(
                 replay_cache=replay_cache,
                 idempotency_scope=idempotency_scope,
                 context=context,
+                short_term=prepared.short_term,
             )
         finally:
             queue.put_nowait(None)
@@ -407,6 +424,13 @@ async def _stream_loop_then_finish(
         raise RuntimeError("Agent loop produced no result")
 
     plan, retrieval, answer = produced["result"]
+
+    # Final answer joins the session transcript so the next turn sees this turn
+    # in its rolling history (the user message was written when the turn began).
+    await _persist_message(
+        prepared.short_term,
+        {"role": "assistant", "content": answer.answer},
+    )
 
     for step in trace_steps:
         yield {
@@ -510,6 +534,49 @@ async def _stream_loop_then_finish(
     }
 
 
+async def _compact_before_model_call(
+    messages: list[dict[str, Any]],
+    *,
+    short_term: ShortTermRuntime | None,
+    user_query: str,
+) -> list[dict[str, Any]]:
+    """Compaction check before each model call.
+
+    When the context is at the trigger line the older messages are folded into
+    the rolling summary / pinned state (and dropped), then the block is rebuilt
+    ahead of the recent raw messages. This is also the post-tool-result check:
+    the next iteration of the loop calls it again with the tool output included.
+    """
+
+    if short_term is None:
+        return messages
+    compacted = await short_term.compact(messages, user_query=user_query)
+    return await short_term.compose(compacted)
+
+
+async def _persist_message(
+    short_term: ShortTermRuntime | None,
+    message: dict[str, Any],
+) -> dict[str, Any]:
+    """Write one assistant/tool message to the session transcript."""
+
+    if short_term is None:
+        return message
+    role = str(message.get("role") or "")
+    if role not in {"assistant", "tool"}:
+        return message
+    stored = await short_term.append(
+        role,
+        "" if message.get("content") is None else str(message.get("content")),
+        tool_call_id=message.get("tool_call_id"),
+        tool_calls=message.get("tool_calls"),
+    )
+    seq = stored.get("_st_seq")
+    if seq is not None:
+        message["_st_seq"] = seq
+    return message
+
+
 # ---------------------------------------------------------------------------
 # LLM / tool loop
 # ---------------------------------------------------------------------------
@@ -527,6 +594,7 @@ async def _execute_tool_loop(
     replay_cache: dict[str, dict[str, Any]] | None = None,
     idempotency_scope: str | None = None,
     context: BuildContextResponse | None = None,
+    short_term: ShortTermRuntime | None = None,
 ) -> tuple[
     PlanTasksResponse,
     RetrieveResponse,
@@ -627,6 +695,14 @@ async def _execute_tool_loop(
         start_step,
         max(settings.agent_max_steps, 1) + 1,
     ):
+        # 每次调用模型前检查上下文容量；超线就先压缩再重组。
+        messages = await _compact_before_model_call(
+            messages,
+            short_term=short_term,
+            user_query=request.user_query,
+        )
+        model_messages = strip_internal_keys(messages)
+
         if recorder is not None:
             await recorder.record(
                 TraceEventDraft(
@@ -634,12 +710,12 @@ async def _execute_tool_loop(
                     name=f"LLM request · step {step_number}",
                     input={
                         "model": getattr(chat, "model", "") or settings.llm_model,
-                        "messages": list(messages),
+                        "messages": list(model_messages),
                         "tools": sorted(tools_by_name),
                     },
                     metadata={
                         "step": step_number,
-                        "message_count": len(messages),
+                        "message_count": len(model_messages),
                         "resumed": resume is not None,
                     },
                 )
@@ -649,7 +725,7 @@ async def _execute_tool_loop(
 
         try:
             turn = await chat.complete(
-                messages,
+                model_messages,
                 provider_tools,
             )
 
@@ -762,7 +838,7 @@ async def _execute_tool_loop(
 
         # Keep the assistant tool-call message in the model transcript.
         messages.append(
-            chat.assistant_message(turn)
+            await _persist_message(short_term, chat.assistant_message(turn))
         )
 
         for call_index, call in enumerate(
@@ -929,9 +1005,12 @@ async def _execute_tool_loop(
 
             # Feed the tool result back to the model.
             messages.append(
-                chat.tool_message(
-                    call.id,
-                    tool_message_content,
+                await _persist_message(
+                    short_term,
+                    chat.tool_message(
+                        call.id,
+                        tool_message_content,
+                    ),
                 )
             )
 

@@ -94,6 +94,25 @@ class Settings(BaseModel):
     asset_context_snippet_chars: int = int(os.getenv("ASSET_CONTEXT_SNIPPET_CHARS", "1600"))
     working_memory_token_threshold: int = int(os.getenv("WORKING_MEMORY_TOKEN_THRESHOLD", "1200"))
     working_memory_compaction_ratio: float = float(os.getenv("WORKING_MEMORY_COMPACTION_RATIO", "0.75"))
+    # --- 短期记忆压缩（与长期记忆 consolidation 无关）---------------------
+    # 触发线 = 模型上下文容量 - 安全缓冲；缓冲留给输出、工具结果与压缩本身。
+    short_term_model_context_limit: int = int(os.getenv("SHORT_TERM_MODEL_CONTEXT_LIMIT", "0"))
+    short_term_compaction_buffer: int = int(os.getenv("SHORT_TERM_COMPACTION_BUFFER", "13000"))
+    short_term_summary_max_tokens: int = int(os.getenv("SHORT_TERM_SUMMARY_MAX_TOKENS", "1200"))
+    short_term_pinned_max_tokens: int = int(os.getenv("SHORT_TERM_PINNED_MAX_TOKENS", "1200"))
+    # 最近若干条消息永远保留原文（令牌预算之外的最小完整性保障）。
+    short_term_recent_min_messages: int = int(os.getenv("SHORT_TERM_RECENT_MIN_MESSAGES", "6"))
+    # 最近消息块的目标令牌预算，超出后从最旧的可压缩消息开始压缩。
+    short_term_recent_token_budget: int = int(os.getenv("SHORT_TERM_RECENT_TOKEN_BUDGET", "16000"))
+    short_term_compaction_enabled: bool = os.getenv("SHORT_TERM_COMPACTION_ENABLED", "true").lower() in {
+        "1",
+        "true",
+        "yes",
+        "on",
+    }
+    # 模型名 -> 上下文容量（JSON），用于覆盖/扩展内置表，例如
+    # SHORT_TERM_MODEL_LIMITS='{"my-model": 64000}'。
+    short_term_model_limits: str = os.getenv("SHORT_TERM_MODEL_LIMITS", "")
     episodic_memory_limit: int = int(os.getenv("EPISODIC_MEMORY_LIMIT", "4"))
     semantic_memory_limit: int = int(os.getenv("SEMANTIC_MEMORY_LIMIT", "6"))
     upload_max_bytes: int = int(os.getenv("UPLOAD_MAX_BYTES", str(100 * 1024 * 1024)))

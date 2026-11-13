@@ -76,6 +76,7 @@ class ContextBuilder:
         todo: Todo | None,
         workspace: Path | None = None,
         builtin_skills_dir: Path | None = None,
+        history: list[dict[str, object]] | None = None,
     ) -> None:
         self.db = db
         self.request = request
@@ -83,23 +84,45 @@ class ContextBuilder:
         self.session = session
         self.assets = assets
         self.todo = todo
+        self.history = list(history or [])
 
         self.skills = SkillLoader(
             Path(workspace or settings.workspace_dir),
             Path(builtin_skills_dir or BUILTIN_SKILLS_DIR),
         )
     #给loop.py使用的方法，构建message
-    async def build_messages(self) -> list[dict[str, str]]:
-        return [
+    async def build_messages(self) -> list[dict[str, object]]:
+        """system -> history (raw) -> current user.
+
+        Entries keep their internal ``_st_seq`` key so the compactor can map an
+        expired message to its persisted row; ``loop`` strips those keys at the
+        model boundary.
+        """
+
+        messages: list[dict[str, object]] = [
             {
                 "role": "system",
                 "content": await self._build_system_prompt(),
             },
-            {
-                "role": "user",
-                "content": self.request.user_query,
-            },
+            *self.history,
         ]
+        if not self._history_ends_with_current_user():
+            messages.append(
+                {
+                    "role": "user",
+                    "content": self.request.user_query,
+                }
+            )
+        return messages
+
+    def _history_ends_with_current_user(self) -> bool:
+        if not self.history:
+            return False
+        last = self.history[-1]
+        return (
+            last.get("role") == "user"
+            and str(last.get("content") or "") == self.request.user_query
+        )
 
     async def _build_system_prompt(self) -> str:
         parts = [SYSTEM_PROMPT]
